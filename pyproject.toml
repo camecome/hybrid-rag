@@ -7,10 +7,14 @@ requires-python = ">=3.11,<3.14"
 dependencies = [
     "beautifulsoup4>=4.15,<5",
     "fire>=0.7.1,<0.8",
+    "httpx>=0.29,<0.30",
     "lxml>=6,<7",
     "markdown-it-py>=4.3,<5",
     "pymupdf>=1.28.2,<2",
+    "pydantic>=2.14.4,<3",
     "python-docx>=1.2,<2",
+    "qdrant-client>=1.20,<2",
+    "rank-bm25>=0.2.2,<0.3",
     "structlog>=26.1,<27",
     "tokenizers>=0.23.3,<0.24",
 ]
@@ -48,9 +52,9 @@ show_error_codes = true
 # PyMuPDF аннотирован частично: разрешаем вызовы его методов без аннотаций.
 untyped_calls_exclude = ["pymupdf"]
 
-# Fire не поставляет аннотации типов или stubs; исключение касается только этой библиотеки.
+# Эти библиотеки не поставляют аннотации типов или stubs.
 [[tool.mypy.overrides]]
-module = ["fire"]
+module = ["fire", "rank_bm25"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

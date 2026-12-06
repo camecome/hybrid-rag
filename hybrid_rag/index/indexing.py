@@ -1,0 +1,74 @@
+from collections.abc import Iterable
+from itertools import islice
+from time import perf_counter
+from uuid import uuid4
+
+import structlog
+
+from hybrid_rag.config import BM25Config
+from hybrid_rag.errors import (
+    EmbeddingServiceError,
+    IndexConsistencyError,
+    VectorStoreError,
+)
+from hybrid_rag.index.embeddings import EmbeddingClient
+from hybrid_rag.index.vector_store import chunk_id
+from hybrid_rag.index.versions import CorpusVersions
+from hybrid_rag.models import Chunk, CorpusInfo
+
+logger = structlog.get_logger(__name__)
+
+
+class Indexer:
+    def __init__(
+        self,
+        embeddings: EmbeddingClient,
+        versions: CorpusVersions,
+        bm25_config: BM25Config | None = None,
+    ) -> None:
+        self.embeddings = embeddings
+        self.versions = versions
+        self.bm25_config = bm25_config or BM25Config()
+
+    def index_chunks(self, chunks: Iterable[Chunk]) -> CorpusInfo:
+        """Строит полную новую версию корпуса; существующие версии не изменяет."""
+        store = self.versions.store
+        version = uuid4().hex
+        started = perf_counter()
+        seen: set[str] = set()
+        logger.info("indexing_started", corpus_version=version)
+        try:
+            iterator = iter(chunks)
+            batch = list(islice(iterator, store.config.batch_size))
+            if not batch:
+                raise ValueError("Нельзя построить индекс без чанков. Сначала загрузите документы.")
+            store.create_version(version, self.embeddings.config.dimensions)
+            while batch:
+                records = {chunk_id(chunk): chunk for chunk in batch}
+                if len(records) != len(batch) or seen.intersection(records):
+                    raise ValueError("В корпусе повторяются одинаковые чанки.")
+                vectors = self.embeddings.embed_chunks(batch)
+                store.upsert(
+                    version, records, vectors, self.embeddings.config.model, self.bm25_config
+                )
+                seen.update(records)
+                batch = list(islice(iterator, store.config.batch_size))
+            snapshot = self.versions.prepare(version, expected_count=len(seen))
+            self.versions.publish(snapshot)
+        except (
+            EmbeddingServiceError,
+            IndexConsistencyError,
+            VectorStoreError,
+            OSError,
+            ValueError,
+        ) as error:
+            # При таймауте публикации сервер мог уже переключить alias: коллекцию не удаляем.
+            logger.error("indexing_failed", corpus_version=version, error=str(error))
+            raise
+        logger.info(
+            "indexing_completed",
+            corpus_version=version,
+            chunk_count=len(seen),
+            duration_ms=round((perf_counter() - started) * 1000, 2),
+        )
+        return snapshot.data.info
