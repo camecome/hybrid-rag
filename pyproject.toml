@@ -1,0 +1,72 @@
+[project]
+name = "hybrid-rag"
+version = "0.1.0"
+description = "A document question-answering service with hybrid retrieval."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "beautifulsoup4>=4.15,<5",
+    "fire>=0.7.1,<0.8",
+    "lxml>=6,<7",
+    "markdown-it-py>=4.3,<5",
+    "pymupdf>=1.28.2,<2",
+    "python-docx>=1.2,<2",
+    "structlog>=26.1,<27",
+    "tokenizers>=0.23.3,<0.24",
+]
+
+[project.scripts]
+rag = "hybrid_rag.cli.main:main"
+
+[tool.poetry]
+packages = [{ include = "hybrid_rag" }]
+
+[tool.poetry.group.dev]
+optional = true
+
+[tool.poetry.group.dev.dependencies]
+mypy = ">=2.4.1,<3"
+pre-commit = ">=4.7.0,<5"
+pytest = ">=9.2.0,<10"
+pytest-cov = ">=7.1.0,<8"
+ruff = ">=0.17.6,<0.18"
+lxml-stubs = ">=0.5,<1"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["hybrid_rag"]
+strict = true
+pretty = true
+show_error_codes = true
+# PyMuPDF аннотирован частично: разрешаем вызовы его методов без аннотаций.
+untyped_calls_exclude = ["pymupdf"]
+
+# Fire не поставляет аннотации типов или stubs; исключение касается только этой библиотеки.
+[[tool.mypy.overrides]]
+module = ["fire"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["hybrid_rag/tests"]
+addopts = "-ra --strict-config --strict-markers"
+
+[tool.coverage.run]
+branch = true
+source = ["hybrid_rag"]
+omit = ["hybrid_rag/tests/*"]
+
+[tool.coverage.report]
+fail_under = 70
+show_missing = true
+skip_empty = true
+
+[build-system]
+requires = ["poetry-core>=2.3.2,<3"]
+build-backend = "poetry.core.masonry.api"
