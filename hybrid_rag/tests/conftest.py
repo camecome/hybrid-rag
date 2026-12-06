@@ -5,9 +5,12 @@ from pathlib import Path
 import httpx
 import pymupdf
 import pytest
+from fastapi.testclient import TestClient
 from qdrant_client import QdrantClient
 from tokenizers import Tokenizer, models, pre_tokenizers, processors
 
+from hybrid_rag.api.app import create_app
+from hybrid_rag.client.api import ApiClient
 from hybrid_rag.config import EmbeddingConfig, IndexConfig, QwenConfig, RetrievalConfig
 from hybrid_rag.index.embeddings import EmbeddingClient
 from hybrid_rag.index.indexing import Indexer
@@ -19,6 +22,7 @@ from hybrid_rag.rag.context import ContextBuilder
 from hybrid_rag.rag.llm import QwenClient
 from hybrid_rag.rag.pipeline import RagService
 from hybrid_rag.rag.prompt import ollama_template, render_chatml
+from hybrid_rag.settings import Settings
 
 
 @pytest.fixture
@@ -221,3 +225,23 @@ def qwen(qwen_http: httpx.Client, qwen_config: QwenConfig) -> QwenClient:
 @pytest.fixture
 def rag(retriever: Retriever, context: ContextBuilder, qwen: QwenClient) -> RagService:
     return RagService(retriever, context, qwen)
+
+
+@pytest.fixture
+def client(tmp_path: Path, rag: RagService) -> Iterator[ApiClient]:
+    with TestClient(create_app(Settings(data_dir=tmp_path / "state"), rag)) as http:
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            response = http.request(
+                request.method,
+                str(request.url),
+                content=request.content,
+                headers=dict(request.headers),
+            )
+            return httpx.Response(response.status_code, content=response.content)
+
+        with httpx.Client(transport=httpx.MockTransport(respond)) as session:
+            client = ApiClient("http://testserver", session)
+            yield client
+            client.close()
+            assert not session.is_closed

@@ -3,7 +3,8 @@ import time
 from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
-from typing import BinaryIO, TypeVar
+from types import TracebackType
+from typing import BinaryIO, Self, TypeVar
 
 import httpx
 import structlog
@@ -49,6 +50,17 @@ class ApiClient:
     def close(self) -> None:
         if self._owns_client:
             self._http.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        error_type: type[BaseException] | None,
+        error: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
 
     def _send(self, request: httpx.Request, adapter: TypeAdapter[T]) -> T:
         try:

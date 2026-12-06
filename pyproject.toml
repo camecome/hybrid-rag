@@ -21,6 +21,7 @@ dependencies = [
     "tokenizers>=0.23.3,<0.24",
     "uvicorn>=0.55,<0.56",
     "python-multipart (>=0.0.34,<0.0.35)",
+    "streamlit (>=1.68.0,<2.0.0)",
 ]
 
 [project.scripts]

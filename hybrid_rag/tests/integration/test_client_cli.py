@@ -1,40 +1,15 @@
 import io
 import json
-from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from hybrid_rag.api.app import create_app
 from hybrid_rag.cli.main import RagCLI, document_paths, main
 from hybrid_rag.client.api import ApiClient, ApiError
 from hybrid_rag.index.indexing import Indexer
 from hybrid_rag.models import Chunk
-from hybrid_rag.rag.pipeline import RagService
-from hybrid_rag.settings import Settings
-
-
-@pytest.fixture
-def client(tmp_path: Path, rag: RagService) -> Iterator[ApiClient]:
-    with TestClient(create_app(Settings(data_dir=tmp_path / "state"), rag)) as http:
-
-        def respond(request: httpx.Request) -> httpx.Response:
-            response = http.request(
-                request.method,
-                str(request.url),
-                content=request.content,
-                headers=dict(request.headers),
-            )
-            return httpx.Response(response.status_code, content=response.content)
-
-        with httpx.Client(transport=httpx.MockTransport(respond)) as session:
-            client = ApiClient("http://testserver", session)
-            yield client
-            client.close()
-            assert not session.is_closed
 
 
 def test_cli_upload_and_shared_task_status(client: ApiClient, tmp_path: Path) -> None:
