@@ -1,5 +1,5 @@
 class DocumentReadError(ValueError):
-    """Документ нельзя прочитать или разобрать выбранным загрузчиком."""
+    """The document cannot be read or parsed by its loader."""
 
 
 class UnsupportedDocumentError(DocumentReadError):
@@ -11,35 +11,35 @@ class EmptyDocumentError(DocumentReadError):
 
 
 class EmbeddingServiceError(RuntimeError):
-    """HTTP-сервер эмбеддингов недоступен или вернул некорректный ответ."""
+    """The embedding server is unavailable or returned an invalid response."""
 
 
 class VectorStoreError(RuntimeError):
-    """Запрос к Qdrant завершился технической ошибкой."""
+    """A Qdrant request failed."""
 
 
 class IndexNotReadyError(RuntimeError):
-    """Нет опубликованной версии корпуса."""
+    """No corpus version has been published."""
 
 
 class IndexConsistencyError(RuntimeError):
-    """Данные индекса, кеш или настройки не согласованы с версией корпуса."""
+    """Index data, cache, or settings do not match the corpus version."""
 
 
 class QueryTooLongError(ValueError):
-    """Вопрос вместе с инструкциями не помещается во входной бюджет модели."""
+    """The question and instructions exceed the input token budget."""
 
 
 class ContextBudgetError(ValueError):
-    """В окне контекста не остаётся места для инструкций или фрагмента источника."""
+    """The context window cannot fit the instructions or a source excerpt."""
 
 
 class LLMServiceError(RuntimeError):
-    """Ollama недоступен или вернул некорректный ответ."""
+    """Ollama is unavailable or returned an invalid response."""
 
 
 class LLMConfigurationError(LLMServiceError):
-    """Шаблон сообщений или окно Ollama не согласованы с приложением."""
+    """The Ollama message template or context window does not match the application."""
 
 
 class EmbeddingInputError(ValueError):

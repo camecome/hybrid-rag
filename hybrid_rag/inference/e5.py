@@ -60,7 +60,7 @@ class E5Encoder:
                     "Каждый текст должен начинаться с query: или passage: и содержать текст."
                 )
         started = perf_counter()
-        # Один запрос выполняет инференс за раз, чтобы параллельные батчи не исчерпали память.
+        # Serialize inference to keep concurrent batches from exhausting memory.
         with self._lock, torch.inference_mode():
             encodings = self.tokenizer.encode_batch(texts)
             lengths = [sum(encoding.attention_mask) for encoding in encodings]

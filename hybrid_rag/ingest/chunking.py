@@ -8,7 +8,7 @@ from hybrid_rag.models import Chunk, Section
 
 
 def format_passage(text: str, heading: str | None) -> str:
-    """Единый текст для подсчёта токенов и будущего запроса к серверу E5."""
+    """Use the same passage text for token counting and E5 requests."""
     return f"passage: {heading}\n{text}" if heading else f"passage: {text}"
 
 
@@ -44,9 +44,9 @@ def chunk_sections(
     tokenizer: Tokenizer,
     config: ChunkingConfig | None = None,
 ) -> Iterator[Chunk]:
-    """Лимит включает passage:, заголовок и специальные токены; смещения — внутри Section.text."""
+    """The limit includes prefix, heading, and special tokens; offsets index Section.text."""
     config = config or ChunkingConfig()
-    # Настройки общего токенизатора не меняем; усечение скрыло бы превышение лимита.
+    # Copy the tokenizer and disable truncation so overflow remains visible.
     tokenizer = Tokenizer.from_str(tokenizer.to_str())
     tokenizer.no_truncation()
     tokenizer.no_padding()
@@ -54,7 +54,7 @@ def chunk_sections(
         if not section.text.strip():
             continue
         offsets = tokenizer.encode(section.text, add_special_tokens=False).offsets
-        # Несколько токенов могут соответствовать одному символу Unicode.
+        # Several tokens may map to the same Unicode character.
         boundaries = sorted({offset[0] for offset in offsets} | {0, len(section.text)})
         start = 0
         while start < len(section.text):

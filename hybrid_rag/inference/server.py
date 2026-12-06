@@ -159,7 +159,7 @@ def create_app(config: E5ServerConfig | None = None) -> FastAPI:
 
 
 def serve(host: str | None = None, port: int | None = None, device: str | None = None) -> None:
-    """Запустить отдельный HTTP-сервер E5; веса загружаются один раз при старте."""
+    """Start the E5 HTTP server and load its weights once at startup."""
     config = E5ServerConfig()
     config = replace(
         config,

@@ -23,7 +23,7 @@ def configure_logging(level: int = logging.INFO) -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonLogFormatter())
     logging.basicConfig(level=level, handlers=[handler], force=True)
-    # Эти библиотеки добавляют собственные текстовые обработчики при импорте.
+    # These libraries install their own text handlers at import time.
     for name in ("huggingface_hub", "transformers", "uvicorn", "uvicorn.error"):
         library_logger = logging.getLogger(name)
         library_logger.handlers.clear()

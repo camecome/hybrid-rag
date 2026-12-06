@@ -40,7 +40,7 @@ class _PageText(TypedDict):
 
 
 def extract_lines(page: pymupdf.Page) -> list[PdfLine]:
-    # Данные изображений не нужны: их извлечение резко увеличивает расход памяти.
+    # Skip image data to avoid its memory cost.
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
     data = cast(_PageText, page.get_text("dict", flags=flags, sort=True))
     lines: list[PdfLine] = []
@@ -93,7 +93,7 @@ def inspect_layout(document: pymupdf.Document, config: PdfHeadingConfig) -> tupl
 
 
 def pdf_blocks(document: pymupdf.Document, config: PdfHeadingConfig) -> Iterator[TextBlock]:
-    # Первый проход хранит статистику, второй выдаёт текст, не накапливая весь PDF.
+    # Collect statistics first, then yield text without retaining the whole PDF.
     body_font, repeated = inspect_layout(document, config)
     for page_index in range(len(document)):
         page = document.load_page(page_index)

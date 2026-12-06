@@ -1,0 +1,82 @@
+from collections.abc import Iterator
+from dataclasses import replace
+
+import structlog
+from tokenizers import Tokenizer
+
+from hybrid_rag.errors import IndexConsistencyError, IndexNotReadyError
+from hybrid_rag.index.indexing import Indexer
+from hybrid_rag.ingest.pipeline import ingest_document
+from hybrid_rag.models import Chunk
+from hybrid_rag.settings import Settings
+from hybrid_rag.storage.database import Database
+from hybrid_rag.storage.models import StoredDocument
+
+logger = structlog.get_logger(__name__)
+
+
+class IndexJobs:
+    def __init__(
+        self, settings: Settings, database: Database, indexer: Indexer, tokenizer: Tokenizer
+    ) -> None:
+        self.settings = settings
+        self.database = database
+        self.indexer = indexer
+        self.tokenizer = tokenizer
+
+    def current_version(self) -> str | None:
+        try:
+            return self.indexer.versions.store.current_version()
+        except IndexNotReadyError:
+            return None
+
+    def recover(
+        self, error: str = "Indexing was interrupted. Upload the files again to retry."
+    ) -> None:
+        tasks = self.database.unfinished()
+        if not tasks:
+            return
+        current = self.current_version()
+        for task in tasks:
+            # The alias is authoritative if the worker died after publication but before SQL commit.
+            if current is not None and current == task.target_version:
+                info, _ = self.indexer.versions.store.read_corpus(current)
+                self.database.succeed(task.id, current, info.chunk_count)
+                logger.info("index_task_recovered", task_id=task.id, corpus_version=current)
+            else:
+                self.database.fail(task.id, error)
+                logger.warning("index_task_interrupted", task_id=task.id, error=error)
+
+    def chunks(self, documents: list[StoredDocument]) -> Iterator[Chunk]:
+        for document in documents:
+            path = self.settings.data_dir / document.path
+            for chunk in ingest_document(path, self.tokenizer, self.settings.chunking):
+                yield replace(chunk, source=document.name)
+
+    def run_once(self) -> bool:
+        self.recover()
+        task = self.database.claim()
+        if task is None:
+            return False
+        logger.info("index_task_started", task_id=task.id)
+        try:
+            current = self.current_version()
+            documents = self.database.documents(current) if current else []
+            if current and not documents:
+                raise IndexConsistencyError(
+                    "The active corpus has no document manifest in SQLite. "
+                    "Use a separate RAG_COLLECTION_PREFIX for this service."
+                )
+            merged = {document.name: document for document in documents}
+            merged.update({document.name: document for document in self.database.uploads(task.id)})
+            documents = sorted(merged.values(), key=lambda document: document.name)
+            assert task.target_version is not None
+            self.database.save_manifest(task.target_version, documents)
+            info = self.indexer.index_chunks(self.chunks(documents), version=task.target_version)
+            self.database.succeed(task.id, info.version, info.chunk_count)
+            logger.info("index_task_succeeded", task_id=task.id, corpus_version=info.version)
+        except Exception as error:
+            # A task boundary records unexpected failures as well as document/service errors.
+            logger.exception("index_task_failed", task_id=task.id)
+            self.recover(str(error))
+        return True

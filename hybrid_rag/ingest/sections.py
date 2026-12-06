@@ -12,7 +12,7 @@ class TextBlock:
 
 
 def build_sections(source: str, blocks: Iterable[TextBlock]) -> Iterator[Section]:
-    """Собирает один раздел в памяти; соседние заголовки без тела объединяет через / ."""
+    """Buffer one section and join adjacent empty headings with / ."""
     heading: str | None = None
     heading_page: int | None = None
     parts: list[str] = []
@@ -42,6 +42,6 @@ def build_sections(source: str, blocks: Iterable[TextBlock]) -> Iterator[Section
     if parts:
         yield Section(source, "\n\n".join(parts), heading, tuple(pages))
     elif heading:
-        # Документ, состоящий только из заголовка, всё же содержит извлечённый текст.
+        # A heading-only document still contains text.
         heading_pages = (PageSpan(heading_page, 0, len(heading)),) if heading_page else ()
         yield Section(source, heading, heading, heading_pages)

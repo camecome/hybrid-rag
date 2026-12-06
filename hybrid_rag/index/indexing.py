@@ -30,10 +30,10 @@ class Indexer:
         self.versions = versions
         self.bm25_config = bm25_config or BM25Config()
 
-    def index_chunks(self, chunks: Iterable[Chunk]) -> CorpusInfo:
-        """Строит полную новую версию корпуса; существующие версии не изменяет."""
+    def index_chunks(self, chunks: Iterable[Chunk], *, version: str | None = None) -> CorpusInfo:
+        """Build a complete corpus version without changing existing versions."""
         store = self.versions.store
-        version = uuid4().hex
+        version = version or uuid4().hex
         started = perf_counter()
         seen: set[str] = set()
         logger.info("indexing_started", corpus_version=version)
@@ -62,7 +62,7 @@ class Indexer:
             OSError,
             ValueError,
         ) as error:
-            # При таймауте публикации сервер мог уже переключить alias: коллекцию не удаляем.
+            # A publication timeout may follow a successful alias switch; keep the collection.
             logger.error("indexing_failed", corpus_version=version, error=str(error))
             raise
         logger.info(

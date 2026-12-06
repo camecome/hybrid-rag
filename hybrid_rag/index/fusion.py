@@ -5,7 +5,7 @@ from collections.abc import Iterable
 def reciprocal_rank_fusion(
     rankings: Iterable[Iterable[str]], k: int = 60
 ) -> list[tuple[str, float]]:
-    """Объединяет позиции с нумерацией от 1, а не несопоставимые исходные скоры."""
+    """Merge one-based ranks rather than incomparable raw scores."""
     if k < 0:
         raise ValueError("Константа RRF должна быть неотрицательной.")
     scores: dict[str, float] = defaultdict(float)

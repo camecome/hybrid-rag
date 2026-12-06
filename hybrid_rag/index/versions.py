@@ -35,7 +35,7 @@ class CorpusVersions:
 
     def load(self, version: str) -> BM25Index:
         path = self._path(version)
-        # Другой поток может заменить кеш между проверкой версии и возвратом результата.
+        # Another thread may replace the cache between the version check and return.
         cached = self._cached
         if cached is not None and cached.data.info.version == version:
             return cached

@@ -25,7 +25,7 @@ LOADERS: dict[str, Callable[[Path], Iterator[Section]]] = {
 
 
 def load_document(path: Path) -> Iterator[Section]:
-    """Ошибки чтения и пустого текста возникают при переборе генератора."""
+    """Read errors and empty documents are reported while iterating."""
     logger.info("document_loading_started", file=str(path))
     count = 0
     try:

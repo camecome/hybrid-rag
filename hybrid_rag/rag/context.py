@@ -16,7 +16,7 @@ class ContextBuilder:
     def __init__(self, tokenizer: Tokenizer, config: QwenConfig | None = None) -> None:
         self.config = config or QwenConfig()
         self.tokenizer = Tokenizer.from_str(tokenizer.to_str())
-        # Усечение токенизатором скрыло бы превышение окна; исходный объект не меняем.
+        # Disable truncation on a copy so overflow remains visible.
         self.tokenizer.no_truncation()
         self.tokenizer.no_padding()
         if any(
@@ -55,7 +55,7 @@ class ContextBuilder:
             else:
                 if not sources:
                     sources.append(self._shorten(query, source))
-                # Сохраняем префикс ранжирования: менее релевантные чанки отбрасываем.
+                # Keep the ranking prefix and drop less relevant chunks.
                 break
         prompt = self._prepare(query, sources)
         logger.info(

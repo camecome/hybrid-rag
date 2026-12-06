@@ -35,7 +35,7 @@ class Retriever:
             raise ValueError("Выберите поиск vector, bm25 или hybrid.")
         started = perf_counter()
         store = self.versions.store
-        # Alias читается один раз; все дальнейшие обращения используют конкретную коллекцию.
+        # Resolve the alias once; all subsequent reads use the same collection.
         version = version if version is not None else store.current_version()
         snapshot = self.versions.load(version)
         info = snapshot.data.info

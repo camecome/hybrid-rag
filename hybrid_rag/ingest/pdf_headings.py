@@ -54,7 +54,7 @@ def is_pdf_heading(
         return True
     if line.bold and line.font_size >= body_font_size * config.bold_font_ratio:
         return True
-    # Жирная строка основного размера требует также свободного места с обеих сторон.
+    # Body-sized bold headings also need whitespace on both sides.
     return (
         line.bold
         and not line.italic

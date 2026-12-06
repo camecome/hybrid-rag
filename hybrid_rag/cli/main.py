@@ -6,7 +6,7 @@ from hybrid_rag.logging_config import configure_logging
 
 
 def show_version() -> str:
-    """Показать версию установленного пакета hybrid-rag."""
+    """Show the installed hybrid-rag version."""
     return version("hybrid-rag")
 
 

@@ -148,7 +148,7 @@ class VectorStore:
                     )
                 )
             )
-            # Удаление старого alias и создание нового выполняются одной атомарной операцией.
+            # Delete and recreate the alias in one atomic operation.
             published = self._client.update_collection_aliases(change_aliases_operations=operations)
         if not published:
             raise VectorStoreError("Qdrant не подтвердил переключение версии корпуса.")

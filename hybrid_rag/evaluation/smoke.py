@@ -1,4 +1,4 @@
-"""Диагностический прогон настоящих сервисов на синтетических документах, не оценка Recall@5."""
+"""Exercise real services with synthetic documents; this is not a Recall@5 benchmark."""
 
 import json
 from dataclasses import asdict, replace
@@ -34,13 +34,15 @@ def create_documents(folder: Path) -> list[Path]:
     folder.mkdir(parents=True, exist_ok=True)
     markdown = folder / "aurora.md"
     markdown.write_text(
-        "# Проект Аврора\nСрок хранения документов в проекте Аврора составляет 17 дней.\n",
+        "# Aurora project\nAurora project documents are retained for 17 days.\n",
         encoding="utf-8",
     )
     docx = folder / "granite.docx"
     document = Document()
-    document.add_heading("Служба Гранит", 1)
-    document.add_paragraph("Код заявки службы Гранит: GR-42. Поддержка работает с 10:00 до 18:00.")
+    document.add_heading("Granite support", 1)
+    document.add_paragraph(
+        "The Granite support ticket code is GR-42. Support is available from 10:00 to 18:00."
+    )
     document.save(str(docx))
     pdf = folder / "orion.pdf"
     with pymupdf.open() as document_pdf:
@@ -60,7 +62,7 @@ def run(
     model: str | None = None,
     tokenizer: str | None = None,
 ) -> str:
-    """Проверить E5, Qdrant и Ollama по HTTP и сохранить ответы и параметры прогона."""
+    """Check E5, Qdrant, and Ollama over HTTP and save answers and run settings."""
     configure_logging()
     report_path = Path(output)
     folder = report_path.parent / f"smoke-{uuid4().hex[:8]}"
@@ -82,11 +84,11 @@ def run(
     )
     llm = QwenClient(qwen_config)
     questions = [
-        ("Сколько дней хранятся документы в проекте Аврора?", "17", "aurora.md"),
-        ("Какой код заявки у службы Гранит?", "GR-42", "granite.docx"),
+        ("How many days are Aurora project documents retained?", "17", "aurora.md"),
+        ("What is the Granite support ticket code?", "GR-42", "granite.docx"),
         ("How many days are Orion backups kept?", "23", "orion.pdf"),
-        ("Какой пароль администратора проекта Аврора?", None, None),
-        ("Назови номер телефона службы Гранит.", None, None),
+        ("What is the Aurora project administrator password?", None, None),
+        ("What is the Granite support phone number?", None, None),
     ]
     results: list[dict[str, object]] = []
     try:
@@ -125,7 +127,7 @@ def run(
                     "answer": asdict(answer),
                 }
             )
-        empty_answer = rag.ask("несуществующийтерминтест", mode="bm25")
+        empty_answer = rag.ask("nonexistenttermtest", mode="bm25")
         with httpx.Client(timeout=10) as http:
             qdrant_response = http.get(config.qdrant_url)
             qdrant_response.raise_for_status()

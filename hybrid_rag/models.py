@@ -6,7 +6,7 @@ from hybrid_rag.config import BM25Config
 
 @dataclass(frozen=True)
 class PageSpan:
-    """Диапазон [start, end) в извлечённом тексте раздела; страницы нумеруются с 1."""
+    """A [start, end) range in the extracted section text; page numbers start at 1."""
 
     page: int
     start: int
@@ -63,7 +63,7 @@ class ChatMessage:
 
 @dataclass(frozen=True)
 class SourceExcerpt:
-    """Текст, переданный LLM; смещения относятся к исходному Section.text."""
+    """Text sent to the LLM, with offsets into the original Section.text."""
 
     number: int
     source_id: str

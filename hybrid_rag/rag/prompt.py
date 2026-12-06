@@ -7,7 +7,7 @@ from jinja2.sandbox import SandboxedEnvironment
 
 from hybrid_rag.models import ChatMessage, SourceExcerpt
 
-REFUSAL_TEXT = "В документах эта информация не содержится"
+REFUSAL_TEXT = "The documents do not contain this information"
 
 _templates = Environment(
     loader=PackageLoader("hybrid_rag.rag", "templates"),
@@ -28,7 +28,7 @@ def build_messages(query: str, sources: Sequence[SourceExcerpt]) -> tuple[ChatMe
 
 
 def render_chatml(messages: Sequence[ChatMessage]) -> str:
-    """Формат из qwen.Modelfile для одного вопроса, включая начало ответа ассистента."""
+    """Render one question using qwen.Modelfile ChatML, including the assistant prefix."""
     return (
         "".join(
             f"<|im_start|>{message.role}\n{message.content}<|im_end|>\n" for message in messages
@@ -45,7 +45,7 @@ def ollama_template() -> str:
 def validate_chat_template(template: str, messages: Sequence[ChatMessage]) -> None:
     if template == ollama_template():
         return
-    # Новые версии Ollama могут использовать Jinja-шаблон из GGUF вместо Go TEMPLATE.
+    # Ollama may return the GGUF Jinja template instead of the Go TEMPLATE.
     try:
         rendered = (
             SandboxedEnvironment()

@@ -27,7 +27,7 @@ class BM25Index:
         self.data = data
         self._terms = [set(tokens) for tokens in data.tokens]
         config = data.info.bm25_config
-        # BM25Plus сохраняет положительный IDF и на корпусе из одного-двух документов.
+        # BM25Plus keeps IDF positive even for one or two documents.
         self._bm25 = (
             BM25Plus(data.tokens, k1=config.k1, b=config.b, delta=config.delta)
             if any(data.tokens)
@@ -51,7 +51,7 @@ class BM25Index:
             return []
         scores = self._bm25.get_scores(tokens)
         query_terms = set(tokens)
-        # В BM25Plus добавка delta даёт ненулевой score даже при отсутствии совпадений.
+        # The BM25Plus delta contributes even when no query term matches.
         matches = [
             (source_id, float(scores[index]))
             for index, source_id in enumerate(self.data.source_ids)

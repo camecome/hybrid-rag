@@ -27,7 +27,7 @@ def test_prompt_preserves_question_sources_and_literal_jinja(
     prompt = context.build(query, search_hits)
     assert query in prompt.messages[1].content
     assert REFUSAL_TEXT in prompt.messages[0].content
-    assert "Не используй знания" in prompt.messages[0].content
+    assert "Do not use knowledge" in prompt.messages[0].content
     assert "[1]" in prompt.messages[1].content
     heading = search_hits[0].chunk.heading
     assert heading is not None and heading in prompt.messages[1].content

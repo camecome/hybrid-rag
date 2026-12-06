@@ -66,7 +66,7 @@ class QwenClient:
 
     def validate_model(self, messages: Sequence[ChatMessage] | None = None) -> None:
         if messages is None:
-            messages = (ChatMessage("system", "Правила"), ChatMessage("user", "Вопрос"))
+            messages = (ChatMessage("system", "Instructions"), ChatMessage("user", "Question"))
         url = self.config.base_url.rstrip("/").removesuffix("/v1") + "/api/show"
         try:
             response = self._http.post(
@@ -126,7 +126,7 @@ class QwenClient:
             if not text:
                 raise ValueError("Ollama вернул пустой ответ.")
             if completion.usage is not None:
-                # Несовпадение может означать другой токенизатор или усечение на сервере.
+                # A mismatch can indicate a different tokenizer or server-side truncation.
                 if completion.usage.prompt_tokens != prompt.token_count:
                     raise ValueError(
                         "Число входных токенов Ollama не совпадает с локальным подсчётом."
