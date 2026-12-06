@@ -85,6 +85,20 @@ class VectorStore:
         if not created:
             raise VectorStoreError("Qdrant не подтвердил создание коллекции.")
 
+    def has_version(self, version: str) -> bool:
+        with qdrant_request("collection_exists"):
+            return self._client.collection_exists(self.collection_name(version))
+
+    def get_chunk(self, version: str, source_id: str) -> Chunk | None:
+        with qdrant_request("retrieve_source"):
+            records = self._client.retrieve(
+                collection_name=self.collection_name(version),
+                ids=[source_id],
+                with_payload=True,
+                with_vectors=False,
+            )
+        return parse_payload(records[0].payload, version).chunk if records else None
+
     def upsert(
         self,
         version: str,

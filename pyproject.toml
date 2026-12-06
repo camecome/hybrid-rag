@@ -20,12 +20,14 @@ dependencies = [
     "structlog>=26.1,<27",
     "tokenizers>=0.23.3,<0.24",
     "uvicorn>=0.55,<0.56",
+    "python-multipart (>=0.0.34,<0.0.35)",
 ]
 
 [project.scripts]
 rag = "hybrid_rag.cli.main:main"
 e5-serve = "hybrid_rag.inference.server:main"
 rag-worker = "hybrid_rag.jobs.worker:main"
+rag-api = "hybrid_rag.api.app:main"
 
 [tool.poetry]
 packages = [{ include = "hybrid_rag" }]
