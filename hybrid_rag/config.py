@@ -85,3 +85,62 @@ class RetrievalConfig:
     def __post_init__(self) -> None:
         if not 0 < self.top_k <= self.candidates or self.rrf_k < 0:
             raise ValueError("Для поиска нужны 0 < top_k <= candidates и rrf_k >= 0.")
+
+
+@dataclass(frozen=True)
+class QwenConfig:
+    base_url: str = "http://localhost:11434/v1"
+    model: str = "hybrid-rag-qwen:1.5b"
+    tokenizer_name: str = "Qwen/Qwen2.5-1.5B-Instruct"
+    context_window: int = 8192
+    max_answer_tokens: int = 512
+    timeout_seconds: float = 60.0
+    temperature: float = 0.0
+    api_key: str = field(default="ollama", repr=False)
+
+    def __post_init__(self) -> None:
+        base_url = self.base_url.rstrip("/")
+        if not base_url.startswith(("http://", "https://")) or not base_url.endswith("/v1"):
+            raise ValueError("Укажите HTTP-адрес Ollama с окончанием /v1.")
+        if not self.model.strip() or not self.tokenizer_name.strip():
+            raise ValueError("Укажите модель Qwen и её токенизатор.")
+        if not 0 < self.max_answer_tokens < self.context_window:
+            raise ValueError("Резерв ответа должен быть положительным и меньше окна контекста.")
+        if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
+            raise ValueError("Таймаут Qwen должен быть конечным и положительным.")
+        if not math.isfinite(self.temperature) or not 0 <= self.temperature <= 2:
+            raise ValueError("Температура должна находиться в диапазоне от 0 до 2.")
+
+    @property
+    def input_budget(self) -> int:
+        return self.context_window - self.max_answer_tokens
+
+
+@dataclass(frozen=True)
+class E5ServerConfig:
+    model: str = "intfloat/multilingual-e5-small"
+    device: str = "cpu"
+    host: str = "127.0.0.1"
+    port: int = 8001
+    dimensions: int = 384
+    max_tokens: int = 512
+    max_batch_size: int = 64
+    inference_batch_size: int = 16
+    max_input_chars: int = 20000
+    cpu_threads: int = 4
+
+    def __post_init__(self) -> None:
+        if self.device not in {"cpu", "mps", "cuda"}:
+            raise ValueError("Устройство E5 должно быть cpu, mps или cuda.")
+        if not self.host.strip() or not 1 <= self.port <= 65535:
+            raise ValueError("Укажите адрес и допустимый порт сервера E5.")
+        if self.model != "intfloat/multilingual-e5-small" or self.dimensions != 384:
+            raise ValueError("Этот сервер рассчитан на multilingual-e5-small с размерностью 384.")
+        if not 0 < self.max_tokens <= 512:
+            raise ValueError("Лимит токенов E5 должен находиться в диапазоне 1–512.")
+        if not 0 < self.inference_batch_size <= self.max_batch_size:
+            raise ValueError(
+                "Размер пакета инференса должен быть положительным и не больше запроса."
+            )
+        if self.max_input_chars <= 0 or self.cpu_threads <= 0:
+            raise ValueError("Лимит символов и число потоков должны быть положительными.")

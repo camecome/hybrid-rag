@@ -6,8 +6,10 @@ readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "beautifulsoup4>=4.15,<5",
+    "fastapi>=0.165,<0.166",
     "fire>=0.7.1,<0.8",
     "httpx>=0.29,<0.30",
+    "jinja2>=3.1.6,<4",
     "lxml>=6,<7",
     "markdown-it-py>=4.3,<5",
     "pymupdf>=1.28.2,<2",
@@ -17,10 +19,12 @@ dependencies = [
     "rank-bm25>=0.2.2,<0.3",
     "structlog>=26.1,<27",
     "tokenizers>=0.23.3,<0.24",
+    "uvicorn>=0.55,<0.56",
 ]
 
 [project.scripts]
 rag = "hybrid_rag.cli.main:main"
+e5-serve = "hybrid_rag.inference.server:main"
 
 [tool.poetry]
 packages = [{ include = "hybrid_rag" }]
@@ -35,6 +39,21 @@ pytest = ">=9.2.0,<10"
 pytest-cov = ">=7.1.0,<8"
 ruff = ">=0.17.6,<0.18"
 lxml-stubs = ">=0.5,<1"
+
+[tool.poetry.group.inference]
+optional = true
+
+[tool.poetry.group.inference.dependencies]
+torch = [
+    { version = ">=2.15,<3", markers = "sys_platform == 'darwin'" },
+    { version = ">=2.15,<3", markers = "sys_platform != 'darwin'", source = "pytorch-cpu" },
+]
+transformers = ">=5.26,<6"
+
+[[tool.poetry.source]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+priority = "explicit"
 
 [tool.ruff]
 target-version = "py311"

@@ -1,12 +1,13 @@
 from collections.abc import Sequence
 from time import perf_counter
+from typing import Literal
 
 import httpx
 import structlog
 from pydantic import BaseModel, FiniteFloat, StrictInt, ValidationError
 
 from hybrid_rag.config import EmbeddingConfig
-from hybrid_rag.errors import EmbeddingServiceError
+from hybrid_rag.errors import EmbeddingInputError, EmbeddingServiceError
 from hybrid_rag.ingest.chunking import format_passage
 from hybrid_rag.models import Chunk
 
@@ -20,6 +21,15 @@ class _Embedding(BaseModel):
 
 class _Response(BaseModel):
     data: list[_Embedding]
+
+
+class _InputError(BaseModel):
+    message: str
+    code: Literal["invalid_input", "context_length_exceeded"]
+
+
+class _ErrorResponse(BaseModel):
+    error: _InputError
 
 
 class EmbeddingClient:
@@ -56,6 +66,9 @@ class EmbeddingClient:
                 json={"model": self.config.model, "input": texts, "encoding_format": "float"},
                 timeout=self.config.timeout_seconds,
             )
+            if response.status_code == 400:
+                problem = _ErrorResponse.model_validate_json(response.content).error
+                raise EmbeddingInputError(problem.message, problem.code)
             response.raise_for_status()
             data = _Response.model_validate_json(response.content).data
             data.sort(key=lambda item: item.index)
@@ -68,6 +81,9 @@ class EmbeddingClient:
                 )
             if any(not any(vector) for vector in vectors):
                 raise ValueError("Сервер вернул нулевой вектор эмбеддинга.")
+        except EmbeddingInputError as error:
+            logger.warning("embedding_input_rejected", code=error.code, error=str(error))
+            raise
         except (httpx.HTTPError, ValidationError, ValueError) as error:
             logger.error(
                 "embedding_request_failed",

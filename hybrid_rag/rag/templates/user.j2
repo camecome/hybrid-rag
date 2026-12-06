@@ -1,0 +1,6 @@
+{% for source in sources %}
+Источник [{{ source.number }}]{% if source.chunk.heading %} ({{ source.chunk.heading }}){% endif %}: {{ source.text }}
+
+{% endfor %}
+Вопрос: {{ query }}
+Ответ со ссылкой на источник:

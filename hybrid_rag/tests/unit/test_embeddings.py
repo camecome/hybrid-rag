@@ -6,7 +6,7 @@ import pytest
 from structlog.testing import capture_logs
 
 from hybrid_rag.config import EmbeddingConfig
-from hybrid_rag.errors import EmbeddingServiceError
+from hybrid_rag.errors import EmbeddingInputError, EmbeddingServiceError
 from hybrid_rag.index.embeddings import EmbeddingClient
 from hybrid_rag.models import Chunk
 
@@ -75,7 +75,7 @@ def test_invalid_json_and_nonfinite_vectors(content: bytes) -> None:
             EmbeddingClient(EmbeddingConfig(dimensions=3), http).embed_query("question")
 
 
-@pytest.mark.parametrize("status", [401, 404, 429, 500, 503])
+@pytest.mark.parametrize("status", [400, 401, 404, 429, 500, 503])
 def test_http_failures_are_logged_and_not_retried(status: int) -> None:
     requests: list[httpx.Request] = []
 
@@ -90,6 +90,19 @@ def test_http_failures_are_logged_and_not_retried(status: int) -> None:
     assert len(requests) == 1
     assert logs[-1]["event"] == "embedding_request_failed"
     assert logs[-1]["log_level"] == "error"
+
+
+@pytest.mark.parametrize("code", ["invalid_input", "context_length_exceeded"])
+def test_server_input_error_preserves_message_and_code(code: str) -> None:
+    message = "Текст превышает 512 токенов. Сократите вопрос."
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(400, json={"error": {"message": message, "code": code}})
+    )
+    with httpx.Client(transport=transport) as http:
+        with capture_logs() as logs, pytest.raises(EmbeddingInputError, match="Сократите") as error:
+            EmbeddingClient(http_client=http).embed_query("длинный вопрос")
+    assert str(error.value) == message and error.value.code == code
+    assert logs[-1]["event"] == "embedding_input_rejected"
 
 
 @pytest.mark.parametrize("error_type", [httpx.ConnectError, httpx.ReadTimeout])

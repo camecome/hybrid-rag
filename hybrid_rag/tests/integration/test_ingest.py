@@ -1,4 +1,5 @@
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,15 @@ def test_ingest_json_logs_go_to_stdout(
     path = tmp_path / "notes.txt"
     path.write_text("word0 word1", encoding="utf-8")
     previous_config = structlog.get_config()
+    root = logging.getLogger()
+    previous_handlers, previous_level = root.handlers[:], root.level
+    library_loggers = [
+        logging.getLogger(name)
+        for name in ("huggingface_hub", "transformers", "uvicorn", "uvicorn.error")
+    ]
+    previous_library_settings = [
+        (logger.handlers[:], logger.propagate) for logger in library_loggers
+    ]
     try:
         configure_logging()
         list(ingest_document(path, tokenizer))
@@ -60,5 +70,16 @@ def test_ingest_json_logs_go_to_stdout(
         ]
         assert all(record["level"] == "info" for record in records)
         assert all(record["timestamp"] for record in records)
+        logging.getLogger("huggingface_hub").warning("Model warning")
+        output = capsys.readouterr()
+        assert output.err == ""
+        assert json.loads(output.out)["event"] == "Model warning"
     finally:
         structlog.configure(**previous_config)
+        root.handlers = previous_handlers
+        root.setLevel(previous_level)
+        for logger, (handlers, propagate) in zip(
+            library_loggers, previous_library_settings, strict=True
+        ):
+            logger.handlers = handlers
+            logger.propagate = propagate

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Literal
 
 from hybrid_rag.config import BM25Config
 
@@ -52,3 +53,59 @@ class SearchHit:
 class SearchResult:
     corpus_version: str
     hits: tuple[SearchHit, ...]
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    role: Literal["system", "user"]
+    content: str
+
+
+@dataclass(frozen=True)
+class SourceExcerpt:
+    """Текст, переданный LLM; смещения относятся к исходному Section.text."""
+
+    number: int
+    source_id: str
+    chunk: Chunk
+    text: str
+    start_char: int
+    end_char: int
+
+    @property
+    def truncated(self) -> bool:
+        return self.start_char != self.chunk.start_char or self.end_char != self.chunk.end_char
+
+
+@dataclass(frozen=True)
+class PreparedPrompt:
+    messages: tuple[ChatMessage, ...]
+    sources: tuple[SourceExcerpt, ...]
+    token_count: int
+
+
+@dataclass(frozen=True)
+class Generation:
+    text: str
+    finish_reason: Literal["stop", "length"]
+    completion_tokens: int | None
+
+
+@dataclass(frozen=True)
+class CitationReport:
+    numbers: tuple[int, ...]
+    invalid: tuple[str, ...]
+    valid_count: int
+    invalid_count: int
+
+
+@dataclass(frozen=True)
+class RagAnswer:
+    text: str
+    corpus_version: str
+    sources: tuple[SourceExcerpt, ...]
+    citations: CitationReport
+    refused: bool
+    input_tokens: int
+    completion_tokens: int | None = None
+    truncated: bool = False

@@ -8,13 +8,17 @@ import pytest
 from qdrant_client import QdrantClient
 from tokenizers import Tokenizer, models, pre_tokenizers, processors
 
-from hybrid_rag.config import EmbeddingConfig, IndexConfig, RetrievalConfig
+from hybrid_rag.config import EmbeddingConfig, IndexConfig, QwenConfig, RetrievalConfig
 from hybrid_rag.index.embeddings import EmbeddingClient
 from hybrid_rag.index.indexing import Indexer
 from hybrid_rag.index.retrieval import Retriever
 from hybrid_rag.index.vector_store import VectorStore
 from hybrid_rag.index.versions import CorpusVersions
-from hybrid_rag.models import Chunk
+from hybrid_rag.models import ChatMessage, Chunk, SearchHit
+from hybrid_rag.rag.context import ContextBuilder
+from hybrid_rag.rag.llm import QwenClient
+from hybrid_rag.rag.pipeline import RagService
+from hybrid_rag.rag.prompt import ollama_template, render_chatml
 
 
 @pytest.fixture
@@ -127,3 +131,93 @@ def indexer(embeddings: EmbeddingClient, versions: CorpusVersions) -> Indexer:
 @pytest.fixture
 def retriever(embeddings: EmbeddingClient, versions: CorpusVersions) -> Retriever:
     return Retriever(embeddings, versions, RetrievalConfig(candidates=3, top_k=2))
+
+
+@pytest.fixture
+def qwen_tokenizer() -> Tokenizer:
+    alphabet = ["[UNK]", *sorted(pre_tokenizers.ByteLevel.alphabet())]
+    tokenizer = Tokenizer(
+        models.BPE({token: i for i, token in enumerate(alphabet)}, [], unk_token="[UNK]")
+    )
+    tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tokenizer.add_special_tokens(["<|im_start|>", "<|im_end|>"])
+    return tokenizer
+
+
+@pytest.fixture
+def qwen_config() -> QwenConfig:
+    return QwenConfig(base_url="http://ollama.test/v1", max_answer_tokens=64)
+
+
+@pytest.fixture
+def context(qwen_tokenizer: Tokenizer, qwen_config: QwenConfig) -> ContextBuilder:
+    return ContextBuilder(qwen_tokenizer, qwen_config)
+
+
+@pytest.fixture
+def search_hits(sample_chunks: list[Chunk]) -> list[SearchHit]:
+    return [SearchHit(f"source-{i}", chunk, 1 / i) for i, chunk in enumerate(sample_chunks, 1)]
+
+
+@pytest.fixture
+def qwen_requests() -> list[httpx.Request]:
+    return []
+
+
+@pytest.fixture
+def qwen_reply() -> dict[str, str]:
+    return {
+        "content": "Для изменения формы массива используется numpy.reshape [1].",
+        "finish_reason": "stop",
+    }
+
+
+@pytest.fixture
+def qwen_http(
+    qwen_requests: list[httpx.Request],
+    qwen_reply: dict[str, str],
+    qwen_tokenizer: Tokenizer,
+) -> Iterator[httpx.Client]:
+    def respond(request: httpx.Request) -> httpx.Response:
+        qwen_requests.append(request)
+        if request.url.path == "/api/show":
+            return httpx.Response(
+                200,
+                json={
+                    "template": ollama_template(),
+                    "parameters": "num_ctx 8192",
+                    "model_info": {"general.architecture": "qwen2", "qwen2.context_length": 32768},
+                },
+            )
+        body = json.loads(request.content)
+        messages = (
+            ChatMessage("system", body["messages"][0]["content"]),
+            ChatMessage("user", body["messages"][1]["content"]),
+        )
+        tokens = len(qwen_tokenizer.encode(render_chatml(messages), add_special_tokens=False).ids)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": qwen_reply["content"]},
+                        "finish_reason": qwen_reply["finish_reason"],
+                    }
+                ],
+                "usage": {"prompt_tokens": tokens, "completion_tokens": 12},
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        yield client
+
+
+@pytest.fixture
+def qwen(qwen_http: httpx.Client, qwen_config: QwenConfig) -> QwenClient:
+    return QwenClient(qwen_config, qwen_http)
+
+
+@pytest.fixture
+def rag(retriever: Retriever, context: ContextBuilder, qwen: QwenClient) -> RagService:
+    return RagService(retriever, context, qwen)
