@@ -1,0 +1,154 @@
+import io
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from hybrid_rag.api.app import create_app
+from hybrid_rag.cli.main import RagCLI, document_paths, main
+from hybrid_rag.client.api import ApiClient, ApiError
+from hybrid_rag.index.indexing import Indexer
+from hybrid_rag.models import Chunk
+from hybrid_rag.rag.pipeline import RagService
+from hybrid_rag.settings import Settings
+
+
+@pytest.fixture
+def client(tmp_path: Path, rag: RagService) -> Iterator[ApiClient]:
+    with TestClient(create_app(Settings(data_dir=tmp_path / "state"), rag)) as http:
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            response = http.request(
+                request.method,
+                str(request.url),
+                content=request.content,
+                headers=dict(request.headers),
+            )
+            return httpx.Response(response.status_code, content=response.content)
+
+        with httpx.Client(transport=httpx.MockTransport(respond)) as session:
+            client = ApiClient("http://testserver", session)
+            yield client
+            client.close()
+            assert not session.is_closed
+
+
+def test_cli_upload_and_shared_task_status(client: ApiClient, tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "guide.md").write_text("Useful document text.")
+    (docs / "ignored.png").write_bytes(b"not a document")
+    cli = RagCLI(client)
+    task = json.loads(cli.index(str(docs)))
+    assert task["status"] == "queued" and task["files"] == ["guide.md"]
+    assert json.loads(cli.status(task["id"])) == task
+    assert json.loads(cli.status())[0] == task
+    with pytest.raises(ValueError):
+        cli.status(wait=True)
+
+
+def test_cli_ask_includes_sources_and_version(
+    client: ApiClient, indexer: Indexer, sample_chunks: list[Chunk]
+) -> None:
+    version = indexer.index_chunks(sample_chunks).version
+    cli = RagCLI(client)
+    text = cli.ask("numpy")
+    assert "[1] numpy.md" in text and version in text
+    result = client.search("numpy")
+    source = json.loads(cli.source(result.hits[0].source_id, version))
+    assert source["chunk"]["source"] == "numpy.md"
+
+
+def test_api_errors_preserve_meaning(client: ApiClient) -> None:
+    with pytest.raises(ApiError) as error:
+        client.ask("question")
+    assert error.value.code == "index_not_ready" and error.value.status == 409
+    with pytest.raises(ApiError) as error:
+        client.ask(" \n")
+    assert error.value.code == "invalid_input" and error.value.status == 422
+    with pytest.raises(ApiError) as error:
+        client.status("unknown")
+    assert error.value.status == 404
+    with pytest.raises(ValueError):
+        client.upload([])
+
+
+@pytest.mark.parametrize("failure", ["timeout", "connection", "bad_json", "http_error"])
+def test_client_transport_and_protocol_failures(failure: str) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        if failure == "timeout":
+            raise httpx.ReadTimeout("slow", request=request)
+        if failure == "connection":
+            raise httpx.ConnectError("offline", request=request)
+        return httpx.Response(200 if failure == "bad_json" else 502, content="bad response")
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        with pytest.raises(ApiError):
+            ApiClient(http_client=http).tasks()
+
+
+@pytest.mark.parametrize("terminal", ["succeeded", "failed", "running"])
+def test_wait_success_failure_and_deadline(terminal: str) -> None:
+    payload = {
+        "id": "task",
+        "status": terminal,
+        "files": ["doc.md"],
+        "created_at": "now",
+        "updated_at": "now",
+        "error": "File has no text",
+    }
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=payload))
+    ) as http:
+        client = ApiClient(http_client=http)
+        with patch("hybrid_rag.client.api.time.monotonic", side_effect=[0, 10]):
+            if terminal == "succeeded":
+                assert client.wait("task", timeout=1).status == "succeeded"
+            else:
+                with pytest.raises(ApiError) as error:
+                    client.wait("task", timeout=1)
+                assert error.value.code == (
+                    "indexing_failed" if terminal == "failed" else "wait_timeout"
+                )
+        with pytest.raises(ValueError):
+            client.wait("task", timeout=0)
+
+
+def test_file_stream_is_not_closed_by_upload(client: ApiClient) -> None:
+    stream = io.BytesIO(b"document")
+    assert client.upload([("note.txt", stream)]).status == "queued"
+    assert not stream.closed
+
+
+def test_folder_validation(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no supported"):
+        document_paths(str(tmp_path))
+    with pytest.raises(ValueError, match="does not exist"):
+        document_paths(str(tmp_path / "missing"))
+    (tmp_path / "same.txt").write_text("one")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub/same.txt").write_text("two")
+    with pytest.raises(ValueError, match="distinct"):
+        document_paths(str(tmp_path))
+
+
+def test_fire_command_dispatch(client: ApiClient, capsys: pytest.CaptureFixture[str]) -> None:
+    with (
+        patch("hybrid_rag.cli.main.ApiClient", return_value=client),
+        patch("hybrid_rag.cli.main.configure_logging"),
+        patch("sys.argv", ["rag", "version"]),
+    ):
+        main()
+    assert "0.1.0" in capsys.readouterr().out
+
+
+def test_client_owns_session_and_validates_url() -> None:
+    with pytest.raises(ValueError):
+        ApiClient("file:///local")
+    client = ApiClient()
+    client.close()
+    assert client._http.is_closed
