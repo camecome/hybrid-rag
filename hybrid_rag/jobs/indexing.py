@@ -4,13 +4,15 @@ from dataclasses import replace
 import structlog
 from tokenizers import Tokenizer
 
+from hybrid_rag.config import ChunkingConfig
 from hybrid_rag.errors import IndexConsistencyError, IndexNotReadyError
+from hybrid_rag.evaluation.provenance import code_version
 from hybrid_rag.index.indexing import Indexer
 from hybrid_rag.ingest.pipeline import ingest_document
 from hybrid_rag.models import Chunk
 from hybrid_rag.settings import Settings
 from hybrid_rag.storage.database import Database
-from hybrid_rag.storage.models import StoredDocument
+from hybrid_rag.storage.models import IndexBuild, StoredDocument
 
 logger = structlog.get_logger(__name__)
 
@@ -23,6 +25,7 @@ class IndexJobs:
         self.database = database
         self.indexer = indexer
         self.tokenizer = tokenizer
+        self.code = code_version()
 
     def current_version(self) -> str | None:
         try:
@@ -39,7 +42,7 @@ class IndexJobs:
         current = self.current_version()
         for task in tasks:
             # The alias is authoritative if the worker died after publication but before SQL commit.
-            if current is not None and current == task.target_version:
+            if task.evaluation is None and current is not None and current == task.target_version:
                 info, _ = self.indexer.versions.store.read_corpus(current)
                 self.database.succeed(task.id, current, info.chunk_count)
                 logger.info("index_task_recovered", task_id=task.id, corpus_version=current)
@@ -47,10 +50,12 @@ class IndexJobs:
                 self.database.fail(task.id, task.error or error)
                 logger.warning("index_task_interrupted", task_id=task.id, error=error)
 
-    def chunks(self, documents: list[StoredDocument]) -> Iterator[Chunk]:
+    def chunks(
+        self, documents: list[StoredDocument], config: ChunkingConfig | None = None
+    ) -> Iterator[Chunk]:
         for document in documents:
             path = self.settings.data_dir / document.path
-            for chunk in ingest_document(path, self.tokenizer, self.settings.chunking):
+            for chunk in ingest_document(path, self.tokenizer, config or self.settings.chunking):
                 yield replace(chunk, source=document.name)
 
     def run_once(self) -> bool:
@@ -60,7 +65,7 @@ class IndexJobs:
             return False
         logger.info("index_task_started", task_id=task.id)
         try:
-            current = self.current_version()
+            current = self.current_version() if task.evaluation is None else None
             documents = self.database.documents(current) if current else []
             if current and not documents:
                 raise IndexConsistencyError(
@@ -72,7 +77,21 @@ class IndexJobs:
             documents = sorted(merged.values(), key=lambda document: document.name)
             assert task.target_version is not None
             self.database.save_manifest(task.target_version, documents)
-            info = self.indexer.index_chunks(self.chunks(documents), version=task.target_version)
+            config = self.settings.chunking
+            if task.evaluation is not None:
+                config = replace(
+                    config,
+                    max_tokens=task.evaluation.chunk_tokens,
+                    overlap_tokens=task.evaluation.overlap_tokens,
+                )
+            self.database.save_build(
+                task.target_version, IndexBuild(chunking=config, code=self.code)
+            )
+            info = self.indexer.index_chunks(
+                self.chunks(documents, config),
+                version=task.target_version,
+                activate=task.evaluation is None,
+            )
             self.database.succeed(task.id, info.version, info.chunk_count)
             logger.info("index_task_succeeded", task_id=task.id, corpus_version=info.version)
         except Exception as error:

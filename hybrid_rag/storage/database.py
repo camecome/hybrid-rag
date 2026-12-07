@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
-from hybrid_rag.storage.models import IndexTask, StoredDocument
+from hybrid_rag.storage.models import EvaluationOptions, IndexBuild, IndexTask, StoredDocument
 
 documents_adapter = TypeAdapter(list[StoredDocument])
 
@@ -21,6 +21,8 @@ def now() -> str:
 def read_task(row: sqlite3.Row) -> IndexTask:
     values = dict(row)
     values["files"] = [item.name for item in documents_adapter.validate_json(values.pop("uploads"))]
+    if values.get("evaluation") is not None:
+        values["evaluation"] = EvaluationOptions.model_validate_json(values["evaluation"])
     return IndexTask.model_validate(values)
 
 
@@ -30,6 +32,10 @@ class Database:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
             connection.executescript(files("hybrid_rag.storage").joinpath("schema.sql").read_text())
+            connection.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            if "evaluation" not in columns:
+                connection.execute("ALTER TABLE tasks ADD COLUMN evaluation TEXT")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -37,19 +43,23 @@ class Database:
             connection.row_factory = sqlite3.Row
             yield connection
 
-    def enqueue(self, uploads: Sequence[StoredDocument]) -> IndexTask:
+    def enqueue(
+        self, uploads: Sequence[StoredDocument], evaluation: EvaluationOptions | None = None
+    ) -> IndexTask:
         if not uploads or len({item.name for item in uploads}) != len(uploads):
             raise ValueError("Upload at least one file with distinct filenames.")
         task_id, timestamp = uuid4().hex, now()
         with self.connect() as connection:
             connection.execute(
-                "INSERT INTO tasks(id, status, uploads, created_at, updated_at) VALUES(?,?,?,?,?)",
+                "INSERT INTO tasks(id, status, uploads, created_at, updated_at, evaluation) "
+                "VALUES(?,?,?,?,?,?)",
                 (
                     task_id,
                     "queued",
                     json.dumps([item.model_dump() for item in uploads]),
                     timestamp,
                     timestamp,
+                    evaluation.model_dump_json() if evaluation is not None else None,
                 ),
             )
         return self.get_task(task_id)
@@ -115,6 +125,22 @@ class Database:
                 [(version, item.name, item.sha256, item.path) for item in documents],
             )
 
+    def save_build(self, version: str, build: IndexBuild) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO index_builds(corpus_version, metadata) VALUES(?, ?)",
+                (version, build.model_dump_json()),
+            )
+
+    def build(self, version: str) -> IndexBuild:
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT metadata FROM index_builds WHERE corpus_version=?", (version,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(version)
+        return IndexBuild.model_validate_json(row["metadata"])
+
     def was_published(self, version: str) -> bool:
         with self.connect() as connection:
             return (
@@ -124,6 +150,16 @@ class Database:
                 ).fetchone()
                 is not None
             )
+
+    def published_task(self, version: str) -> IndexTask:
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE status='succeeded' AND corpus_version=? LIMIT 1",
+                (version,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(version)
+        return read_task(row)
 
     def succeed(self, task_id: str, version: str, chunk_count: int) -> None:
         with self.connect() as connection:

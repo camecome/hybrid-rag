@@ -30,7 +30,9 @@ class Indexer:
         self.versions = versions
         self.bm25_config = bm25_config or BM25Config()
 
-    def index_chunks(self, chunks: Iterable[Chunk], *, version: str | None = None) -> CorpusInfo:
+    def index_chunks(
+        self, chunks: Iterable[Chunk], *, version: str | None = None, activate: bool = True
+    ) -> CorpusInfo:
         """Build a complete corpus version without changing existing versions."""
         store = self.versions.store
         version = version or uuid4().hex
@@ -54,7 +56,8 @@ class Indexer:
                 seen.update(records)
                 batch = list(islice(iterator, store.config.batch_size))
             snapshot = self.versions.prepare(version, expected_count=len(seen))
-            self.versions.publish(snapshot)
+            if activate:
+                self.versions.publish(snapshot)
         except (
             EmbeddingServiceError,
             IndexConsistencyError,

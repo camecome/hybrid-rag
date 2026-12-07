@@ -2,8 +2,11 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from hybrid_rag.config import RetrievalConfig
+from hybrid_rag.evaluation.provenance import CodeVersion
 from hybrid_rag.index.retrieval import SearchMode
-from hybrid_rag.models import Chunk
+from hybrid_rag.models import Chunk, CorpusInfo
+from hybrid_rag.storage.models import EvaluationOptions, IndexBuild
 
 Version = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 
@@ -27,3 +30,17 @@ class SourceResponse(BaseModel):
     source_id: str
     corpus_version: str
     chunk: Chunk
+
+
+class DocumentHash(BaseModel):
+    name: str
+    sha256: str
+
+
+class EvaluationIndex(BaseModel):
+    corpus: CorpusInfo
+    chunking: EvaluationOptions
+    retrieval: RetrievalConfig
+    documents: list[DocumentHash]
+    code: CodeVersion
+    build: IndexBuild

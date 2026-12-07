@@ -10,14 +10,20 @@ import fire
 import httpx
 import structlog
 import uvicorn
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 from tokenizers import Tokenizer
 
-from hybrid_rag.api.schemas import QuestionRequest, SourceResponse, Version
+from hybrid_rag.api.schemas import (
+    DocumentHash,
+    EvaluationIndex,
+    QuestionRequest,
+    SourceResponse,
+    Version,
+)
 from hybrid_rag.errors import (
     ContextBudgetError,
     EmbeddingInputError,
@@ -28,6 +34,8 @@ from hybrid_rag.errors import (
     QueryTooLongError,
     VectorStoreError,
 )
+from hybrid_rag.evaluation.archive import save_archive
+from hybrid_rag.evaluation.provenance import code_version
 from hybrid_rag.index.embeddings import EmbeddingClient
 from hybrid_rag.index.retrieval import Retriever
 from hybrid_rag.index.vector_store import VectorStore
@@ -41,7 +49,7 @@ from hybrid_rag.rag.pipeline import RagService
 from hybrid_rag.settings import Settings
 from hybrid_rag.storage.database import Database
 from hybrid_rag.storage.files import save_upload, validate_filename
-from hybrid_rag.storage.models import IndexTask
+from hybrid_rag.storage.models import EvaluationOptions, IndexTask
 
 logger = structlog.get_logger(__name__)
 
@@ -190,6 +198,43 @@ def create_app(settings: Settings | None = None, rag: RagService | None = None) 
         limit: Annotated[int, Query(ge=1, le=100)] = 50, offset: Annotated[int, Query(ge=0)] = 0
     ) -> list[IndexTask]:
         return database.list_tasks(limit, offset)
+
+    @app.post("/evaluation/index", status_code=202, response_model=IndexTask)
+    def index_evaluation(
+        archive: Annotated[UploadFile, File()],
+        chunk_tokens: Annotated[int, Form(ge=16, le=512)],
+        overlap_tokens: Annotated[int, Form(ge=0)],
+    ) -> IndexTask:
+        try:
+            options = EvaluationOptions(chunk_tokens=chunk_tokens, overlap_tokens=overlap_tokens)
+            documents = save_archive(archive.file, settings)
+            task = database.enqueue(documents, evaluation=options)
+            logger.info("evaluation_index_queued", task_id=task.id, file_count=len(documents))
+            return task
+        finally:
+            archive.file.close()
+
+    @app.get("/evaluation/index/{version}", response_model=EvaluationIndex)
+    def evaluation_index(version: Version) -> EvaluationIndex:
+        check_version(version)
+        try:
+            task = database.published_task(version)
+        except KeyError as error:
+            raise HTTPException(404, "Evaluation index not found.") from error
+        if task.evaluation is None:
+            raise HTTPException(404, "This version is not an evaluation index.")
+        retriever = service().retriever
+        return EvaluationIndex(
+            corpus=retriever.versions.load(version).data.info,
+            chunking=task.evaluation,
+            retrieval=retriever.config,
+            documents=[
+                DocumentHash(name=document.name, sha256=document.sha256)
+                for document in database.documents(version)
+            ],
+            code=code_version(),
+            build=database.build(version),
+        )
 
     @app.get("/index/status/{task_id}", response_model=IndexTask)
     def task_status(task_id: str) -> IndexTask:

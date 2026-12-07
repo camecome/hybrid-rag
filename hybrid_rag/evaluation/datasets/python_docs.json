@@ -1,0 +1,488 @@
+{
+  "name": "Python documentation retrieval benchmark",
+  "python_version": "3.15.2",
+  "archive_sha256": "6b89b5942157037ec4338190f6b9475f93519ad0682ecac21235b8e0267b4cf7",
+  "language": "en",
+  "questions": [
+    {
+      "id": "py-01",
+      "question": "A helper uses an empty list as an optional argument. Why can a later call see values added during an earlier call?",
+      "answer": "A default argument is evaluated once, so a mutable default can be shared between calls.",
+      "evidence": [
+        {
+          "source": "tutorial__controlflow.html",
+          "quote": "Important warning: The default value is evaluated only once. This makes a difference when the default is a mutable object such as a list, dictionary, or instances of most classes.",
+          "url": "https://docs.python.org/3.15/tutorial/controlflow.html#default-argument-values"
+        }
+      ]
+    },
+    {
+      "id": "py-02",
+      "question": "I put a fallback after a search loop using else. Will that fallback run if I leave the loop with break?",
+      "answer": "No. The loop else runs when the loop finishes without executing break.",
+      "evidence": [
+        {
+          "source": "tutorial__controlflow.html",
+          "quote": "In a for or while loop the break statement may be paired with an else clause. If the loop finishes without executing the break, the else clause executes.",
+          "url": "https://docs.python.org/3.15/tutorial/controlflow.html#else-clauses-on-loops"
+        }
+      ]
+    },
+    {
+      "id": "py-03",
+      "question": "Can I use a tuple containing a list as a dictionary key just because the outer container is immutable?",
+      "answer": "No. A tuple containing a mutable object, even indirectly, cannot be used as a key.",
+      "evidence": [
+        {
+          "source": "tutorial__datastructures.html",
+          "quote": "Tuples can be used as keys if they contain only strings, numbers, or tuples; if a tuple contains any mutable object either directly or indirectly, it cannot be used as a key.",
+          "url": "https://docs.python.org/3.15/tutorial/datastructures.html#dictionaries"
+        }
+      ]
+    },
+    {
+      "id": "py-04",
+      "question": "When a generator pauses and is resumed later, must I manually store its local variables between calls?",
+      "answer": "No. Its local variables and execution state are saved automatically between calls.",
+      "evidence": [
+        {
+          "source": "tutorial__classes.html",
+          "quote": "Another key feature is that the local variables and execution state are automatically saved between calls.",
+          "url": "https://docs.python.org/3.15/tutorial/classes.html#generators"
+        }
+      ]
+    },
+    {
+      "id": "py-05",
+      "question": "How can I make sure an opened file is closed even when processing its contents raises an exception?",
+      "answer": "Use a with statement for the file; it is closed when the suite finishes, including on an exception.",
+      "evidence": [
+        {
+          "source": "tutorial__inputoutput.html",
+          "quote": "It is good practice to use the with keyword when dealing with file objects. The advantage is that the file is properly closed after its suite finishes, even if an exception is raised at some point.",
+          "url": "https://docs.python.org/3.15/tutorial/inputoutput.html#reading-and-writing-files"
+        }
+      ]
+    },
+    {
+      "id": "py-06",
+      "question": "Why put work that should happen only after a successful operation in try/except/else rather than at the end of try?",
+      "answer": "The else clause avoids accidentally catching exceptions from code outside the operation protected by try/except.",
+      "evidence": [
+        {
+          "source": "tutorial__errors.html",
+          "quote": "The use of the else clause is better than adding additional code to the try clause because it avoids accidentally catching an exception that wasn’t raised by the code being protected by the try … except statement.",
+          "url": "https://docs.python.org/3.15/tutorial/errors.html#handling-exceptions"
+        }
+      ]
+    },
+    {
+      "id": "py-07",
+      "question": "What value does __name__ have when a module is executed as a script?",
+      "answer": "It is set to \"__main__\".",
+      "evidence": [
+        {
+          "source": "tutorial__modules.html",
+          "quote": "the code in the module will be executed, just as if you imported it, but with the __name__ set to \"__main__\".",
+          "url": "https://docs.python.org/3.15/tutorial/modules.html#executing-modules-as-scripts"
+        }
+      ]
+    },
+    {
+      "id": "py-08",
+      "question": "I use a function call as the middle operand of a chained comparison. Can it be evaluated more than once just because it participates in two comparisons?",
+      "answer": "No. The middle expression y is evaluated only once in the chained comparison.",
+      "evidence": [
+        {
+          "source": "reference__expressions.html",
+          "quote": "Comparisons can be chained arbitrarily, e.g., x < y <= z is equivalent to x < y and y <= z, except that y is evaluated only once (but in both cases z is not evaluated at all when x < y is found to be false).",
+          "url": "https://docs.python.org/3.15/reference/expressions.html#comparisons"
+        }
+      ]
+    },
+    {
+      "id": "py-09",
+      "question": "Which comparison tells me whether two names point to the very same object, rather than asking whether their values match?",
+      "answer": "Use is; it is true exactly when both operands are the same object.",
+      "evidence": [
+        {
+          "source": "reference__expressions.html",
+          "quote": "The operators is and is not test for an object’s identity: x is y is true if and only if x and y are the same object.",
+          "url": "https://docs.python.org/3.15/reference/expressions.html#is-not"
+        }
+      ]
+    },
+    {
+      "id": "py-10",
+      "question": "Inside a function I read a name that Python treats as local before any value has been assigned to it. Which exception should I expect?",
+      "answer": "UnboundLocalError, a subclass of NameError.",
+      "evidence": [
+        {
+          "source": "reference__executionmodel.html",
+          "quote": "If the current scope is a function scope, and the name refers to a local variable that has not yet been bound to a value at the point where the name is used, an UnboundLocalError exception is raised. UnboundLocalError is a subclass of NameError.",
+          "url": "https://docs.python.org/3.15/reference/executionmodel.html#resolution-of-names"
+        }
+      ]
+    },
+    {
+      "id": "py-11",
+      "question": "After making a shallow copy of a container, do the nested objects get duplicated too?",
+      "answer": "No. The new outer object contains references to the original nested objects.",
+      "evidence": [
+        {
+          "source": "library__copy.html",
+          "quote": "A shallow copy constructs a new compound object and then (to the extent possible) inserts references into it to the objects found in the original.",
+          "url": "https://docs.python.org/3.15/library/copy.html#module-copy"
+        }
+      ]
+    },
+    {
+      "id": "py-12",
+      "question": "Which kind of copying also copies the objects contained inside a compound object, recursively?",
+      "answer": "A deep copy recursively inserts copies of the objects found in the original.",
+      "evidence": [
+        {
+          "source": "library__copy.html",
+          "quote": "A deep copy constructs a new compound object and then, recursively, inserts copies into it of the objects found in the original.",
+          "url": "https://docs.python.org/3.15/library/copy.html#module-copy"
+        }
+      ]
+    },
+    {
+      "id": "py-13",
+      "question": "I configured a defaultdict to create values automatically. Does calling get on a missing key trigger that factory?",
+      "answer": "No. get does not invoke __missing__; without an explicit default it returns None.",
+      "evidence": [
+        {
+          "source": "library__collections.html",
+          "quote": "Note that __missing__() is not called for any operations besides __getitem__(). This means that get() will, like normal dictionaries, return None as a default rather than using default_factory.",
+          "url": "https://docs.python.org/3.15/library/collections.html#defaultdict-objects"
+        }
+      ]
+    },
+    {
+      "id": "py-14",
+      "question": "For a deque, is accessing an element near the middle as cheap as accessing either end?",
+      "answer": "No. Indexed access is O(1) at the ends but O(n) in the middle; lists suit fast random access.",
+      "evidence": [
+        {
+          "source": "library__collections.html",
+          "quote": "Indexed access is O(1) at both ends but slows to O(n) in the middle. For fast random access, use lists instead.",
+          "url": "https://docs.python.org/3.15/library/collections.html#deque-objects"
+        }
+      ]
+    },
+    {
+      "id": "py-15",
+      "question": "If a Counter has never seen an item, does looking up that item raise a missing-key exception?",
+      "answer": "No. Counter returns a zero count for missing items instead of raising KeyError.",
+      "evidence": [
+        {
+          "source": "library__collections.html",
+          "quote": "Counter objects have a dictionary interface except that they return a zero count for missing items instead of raising a KeyError",
+          "url": "https://docs.python.org/3.15/library/collections.html#counter-objects"
+        }
+      ]
+    },
+    {
+      "id": "py-16",
+      "question": "Why is inserting into a sorted list with insort not logarithmic overall even though finding the position is?",
+      "answer": "The O(n) insertion step dominates the O(log n) search.",
+      "evidence": [
+        {
+          "source": "library__bisect.html",
+          "quote": "Keep in mind that the O(log n) search is dominated by the slow O(n) insertion step.",
+          "url": "https://docs.python.org/3.15/library/bisect.html#module-bisect"
+        }
+      ]
+    },
+    {
+      "id": "py-17",
+      "question": "When bisect searches records with a key function, will it also transform the value I am searching for?",
+      "answer": "No. The key function extracts keys from array elements but is not applied to x.",
+      "evidence": [
+        {
+          "source": "library__bisect.html",
+          "quote": "key specifies a key function of one argument that is used to extract a comparison key from each element in the array. To support searching complex records, the key function is not applied to the x value.",
+          "url": "https://docs.python.org/3.15/library/bisect.html#module-bisect"
+        }
+      ]
+    },
+    {
+      "id": "py-18",
+      "question": "Where can I read the minimum item of a min-heap without removing it?",
+      "answer": "At the root, heap[0].",
+      "evidence": [
+        {
+          "source": "library__heapq.html",
+          "quote": "The interesting property of a min-heap is that its smallest element is always the root, heap[0].",
+          "url": "https://docs.python.org/3.15/library/heapq.html#module-heapq"
+        }
+      ]
+    },
+    {
+      "id": "py-19",
+      "question": "If equal keys occur in separated parts of an input stream, will itertools.groupby combine them as a database GROUP BY would?",
+      "answer": "No. A new group starts when the key changes; grouping equal keys together usually requires sorting by the same key first.",
+      "evidence": [
+        {
+          "source": "library__itertools.html",
+          "quote": "It generates a break or new group every time the value of the key function changes (which is why it is usually necessary to have sorted the data using the same key function). That behavior differs from SQL’s GROUP BY which aggregates common elements regardless of their input order.",
+          "url": "https://docs.python.org/3.15/library/itertools.html#itertools.groupby"
+        }
+      ]
+    },
+    {
+      "id": "py-20",
+      "question": "I split an iterator into two with tee, but one consumer will finish before the other starts. Is there a storage or speed downside?",
+      "answer": "tee can require substantial temporary storage; using list is generally faster when one iterator consumes most or all data before the other starts.",
+      "evidence": [
+        {
+          "source": "library__itertools.html",
+          "quote": "This itertool may require significant auxiliary storage (depending on how much temporary data needs to be stored). In general, if one iterator uses most or all of the data before another iterator starts, it is faster to use list() instead of tee().",
+          "url": "https://docs.python.org/3.15/library/itertools.html#itertools.tee"
+        }
+      ]
+    },
+    {
+      "id": "py-21",
+      "question": "What property must arguments have for a function whose results are cached with lru_cache?",
+      "answer": "Both positional and keyword arguments must be hashable because the cache uses a dictionary.",
+      "evidence": [
+        {
+          "source": "library__functools.html",
+          "quote": "Since a dictionary is used to cache results, the positional and keyword arguments to the function must be hashable.",
+          "url": "https://docs.python.org/3.15/library/functools.html#functools.lru_cache"
+        }
+      ]
+    },
+    {
+      "id": "py-22",
+      "question": "Can changing only the order of keyword arguments cause lru_cache to store two entries for otherwise equivalent calls?",
+      "answer": "Yes. Distinct keyword argument orders may produce separate cache entries.",
+      "evidence": [
+        {
+          "source": "library__functools.html",
+          "quote": "Distinct argument patterns may be considered to be distinct calls with separate cache entries. For example, f(a=1, b=2) and f(b=2, a=1) differ in their keyword argument order and may have two separate cache entries.",
+          "url": "https://docs.python.org/3.15/library/functools.html#functools.lru_cache"
+        }
+      ]
+    },
+    {
+      "id": "py-23",
+      "question": "Can I create one valid JSON document by repeatedly calling dump for separate objects on the same open file?",
+      "answer": "No. JSON is not a framed protocol, and repeated dump calls on one file produce invalid JSON.",
+      "evidence": [
+        {
+          "source": "library__json.html",
+          "quote": "Unlike pickle and marshal, JSON is not a framed protocol, so trying to serialize multiple objects with repeated calls to dump() using the same fp will result in an invalid JSON file.",
+          "url": "https://docs.python.org/3.15/library/json.html#basic-usage"
+        }
+      ]
+    },
+    {
+      "id": "py-24",
+      "question": "I need to create a deeply nested directory whose parent directories do not yet exist. What does parents=True do in Path.mkdir?",
+      "answer": "It creates missing parents as needed, with default permissions, ignoring mode for those parents.",
+      "evidence": [
+        {
+          "source": "library__pathlib.html",
+          "quote": "If parents is true, any missing parents of this path are created as needed; they are created with the default permissions without taking mode into account (mimicking the POSIX mkdir -p command).",
+          "url": "https://docs.python.org/3.15/library/pathlib.html#pathlib.Path.mkdir"
+        }
+      ]
+    },
+    {
+      "id": "py-25",
+      "question": "Will Path.mkdir(exist_ok=True) also ignore the case where the requested path already names an ordinary file?",
+      "answer": "No. FileExistsError is still raised when that path exists and is not a directory.",
+      "evidence": [
+        {
+          "source": "library__pathlib.html",
+          "quote": "If exist_ok is true, FileExistsError will not be raised unless the given path already exists in the file system and is not a directory (same behavior as the POSIX mkdir -p command).",
+          "url": "https://docs.python.org/3.15/library/pathlib.html#pathlib.Path.mkdir"
+        }
+      ]
+    },
+    {
+      "id": "py-26",
+      "question": "How can subprocess.run make a nonzero program exit status raise an exception, and which exception is it?",
+      "answer": "Pass check=True; a nonzero exit raises CalledProcessError.",
+      "evidence": [
+        {
+          "source": "library__subprocess.html",
+          "quote": "If check is true, and the process exits with a non-zero exit code, a CalledProcessError exception will be raised.",
+          "url": "https://docs.python.org/3.15/library/subprocess.html#subprocess.run"
+        }
+      ]
+    },
+    {
+      "id": "py-27",
+      "question": "When subprocess.run reaches its timeout, does it leave the child running?",
+      "answer": "No. It kills the child and waits for it, then re-raises TimeoutExpired after the child has terminated.",
+      "evidence": [
+        {
+          "source": "library__subprocess.html",
+          "quote": "If the timeout expires, the child process will be killed and waited for. The TimeoutExpired exception will be re-raised after the child process has terminated.",
+          "url": "https://docs.python.org/3.15/library/subprocess.html#subprocess.run"
+        }
+      ]
+    },
+    {
+      "id": "py-28",
+      "question": "What should I use to insert user-supplied values into an SQLite query instead of building the SQL with string formatting?",
+      "answer": "Use SQL placeholders and bind the Python values to them to avoid SQL injection.",
+      "evidence": [
+        {
+          "source": "library__sqlite3.html",
+          "quote": "Always use placeholders instead of string formatting to bind Python values to SQL statements, to avoid SQL injection attacks (see How to use placeholders to bind values in SQL queries for more details).",
+          "url": "https://docs.python.org/3.15/library/sqlite3.html#tutorial"
+        }
+      ]
+    },
+    {
+      "id": "py-29",
+      "question": "Why should a file passed to the csv module be opened with newline=\"\"?",
+      "answer": "The csv module handles newlines itself; otherwise quoted embedded newlines may be misread and writing on CRLF platforms can add an extra carriage return.",
+      "evidence": [
+        {
+          "source": "library__csv.html",
+          "quote": "If newline='' is not specified, newlines embedded inside quoted fields will not be interpreted correctly, and on platforms that use \\r\\n line endings on write an extra \\r will be added. It should always be safe to specify newline='', since the csv module does its own (universal) newline handling.",
+          "url": "https://docs.python.org/3.15/library/csv.html#id3"
+        }
+      ]
+    },
+    {
+      "id": "py-30",
+      "question": "After moving a project to another machine or directory, should I copy its virtual environment or recreate it?",
+      "answer": "Recreate the environment at the destination; virtual environments are not considered movable or copyable.",
+      "evidence": [
+        {
+          "source": "library__venv.html",
+          "quote": "Not considered as movable or copyable – you just recreate the same environment in the target location.",
+          "url": "https://docs.python.org/3.15/library/venv.html#module-venv"
+        }
+      ]
+    },
+    {
+      "id": "py-31",
+      "question": "What does an aware date/time object represent that is not open to interpretation?",
+      "answer": "A specific moment in time.",
+      "evidence": [
+        {
+          "source": "library__datetime.html",
+          "quote": "An aware object represents a specific moment in time that is not open to interpretation.",
+          "url": "https://docs.python.org/3.15/library/datetime.html#aware-and-naive-objects"
+        }
+      ]
+    },
+    {
+      "id": "py-32",
+      "question": "If several records have equal sort keys, will Python preserve their previous relative order?",
+      "answer": "Yes. Python sorting is stable, so records with equal keys keep their original order.",
+      "evidence": [
+        {
+          "source": "howto__sorting.html",
+          "quote": "Sorts are guaranteed to be stable. That means that when multiple records have the same key, their original order is preserved.",
+          "url": "https://docs.python.org/3.15/howto/sorting.html#sort-stability-and-complex-sorts"
+        }
+      ]
+    },
+    {
+      "id": "py-33",
+      "question": "I want a sorted version of my data without changing the existing list. Which built-in operation should I use?",
+      "answer": "Use sorted(), which builds a new sorted list from an iterable.",
+      "evidence": [
+        {
+          "source": "howto__sorting.html",
+          "quote": "There is also a sorted() built-in function that builds a new sorted list from an iterable.",
+          "url": "https://docs.python.org/3.15/howto/sorting.html#sorting-basics"
+        }
+      ]
+    },
+    {
+      "id": "py-34",
+      "question": "Why are regular expressions often written as strings with an r prefix?",
+      "answer": "Raw string notation prevents Python string literals from treating backslashes specially, leaving them for the regular expression.",
+      "evidence": [
+        {
+          "source": "howto__regex.html",
+          "quote": "The solution is to use Python’s raw string notation for regular expressions; backslashes are not handled in any special way in a string literal prefixed with 'r', so r\"\\n\" is a two-character string containing '\\' and 'n', while \"\\n\" is a one-character string containing a newline.",
+          "url": "https://docs.python.org/3.15/howto/regex.html#the-backslash-plague"
+        }
+      ]
+    },
+    {
+      "id": "py-35",
+      "question": "My program emits INFO messages with logging, but I have not configured logging and do not see them. What default threshold explains this?",
+      "answer": "The default level is WARNING, so only events of that severity or higher are tracked.",
+      "evidence": [
+        {
+          "source": "howto__logging.html",
+          "quote": "The default level is WARNING, which means that only events of this severity and higher will be tracked, unless the logging package is configured to do otherwise.",
+          "url": "https://docs.python.org/3.15/howto/logging.html#a-simple-example"
+        }
+      ]
+    },
+    {
+      "id": "py-36",
+      "question": "Callbacks created in a loop all seem to use the final value of the loop variable. When do they read that outer variable?",
+      "answer": "They read it when called, not when defined.",
+      "evidence": [
+        {
+          "source": "faq__programming.html",
+          "quote": "This happens because x is not local to the lambdas, but is defined in the outer scope, and it is accessed when the lambda is called — not when it is defined.",
+          "url": "https://docs.python.org/3.15/faq/programming.html#why-do-lambdas-defined-in-a-loop-with-different-values-all-return-the-same-result"
+        }
+      ]
+    },
+    {
+      "id": "py-37",
+      "question": "I built a grid with [[None] * 2] * 3. Why does changing one cell appear to change the same column in every row?",
+      "answer": "List repetition creates references rather than copies, so all three rows refer to the same inner list.",
+      "evidence": [
+        {
+          "source": "faq__programming.html",
+          "quote": "The reason is that replicating a list with * doesn’t create copies, it only creates references to the existing objects. The *3 creates a list containing 3 references to the same list of length two. Changes to one row will show in all rows, which is almost certainly not what you want.",
+          "url": "https://docs.python.org/3.15/faq/programming.html#how-do-i-create-a-multidimensional-list"
+        }
+      ]
+    },
+    {
+      "id": "py-38",
+      "question": "How do I run a module as a script while letting Python locate it through the normal import mechanism?",
+      "answer": "Use python -m module-name.",
+      "evidence": [
+        {
+          "source": "using__cmdline.html",
+          "quote": "When called with -m module-name, the given module is located using the standard import mechanism and executed as a script.",
+          "url": "https://docs.python.org/3.15/using/cmdline.html#cmdoption-m"
+        }
+      ]
+    },
+    {
+      "id": "py-39",
+      "question": "How are extra module search directories separated in PYTHONPATH, and what happens to paths that do not exist?",
+      "answer": "Use os.pathsep: for example, colons on Unix or semicolons on Windows. Nonexistent directories are silently ignored.",
+      "evidence": [
+        {
+          "source": "using__cmdline.html",
+          "quote": "The format is the same as the shell’s PATH: one or more directory pathnames separated by os.pathsep (e.g. colons on Unix or semicolons on Windows). Non-existent directories are silently ignored.",
+          "url": "https://docs.python.org/3.15/using/cmdline.html#envvar-PYTHONPATH"
+        }
+      ]
+    },
+    {
+      "id": "py-40",
+      "question": "If I run Python in isolated mode, can a pre-existing PYTHONPATH environment variable still affect module lookup?",
+      "answer": "No. Isolated mode ignores all PYTHON* environment variables, including PYTHONPATH.",
+      "evidence": [
+        {
+          "source": "using__cmdline.html",
+          "quote": "In isolated mode, Python does not prepend the potentially unsafe path sys._path0 to sys.path, and ignores all PYTHON* environment variables, e.g. PYTHONPATH and PYTHONHOME, that might be set. Further restrictions may be imposed to prevent the user from injecting malicious code.",
+          "url": "https://docs.python.org/3.15/using/cmdline.html#cmdoption-I"
+        }
+      ]
+    }
+  ]
+}

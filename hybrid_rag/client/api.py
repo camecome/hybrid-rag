@@ -10,10 +10,10 @@ import httpx
 import structlog
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from hybrid_rag.api.schemas import SourceResponse
+from hybrid_rag.api.schemas import EvaluationIndex, SourceResponse
 from hybrid_rag.index.retrieval import SearchMode
 from hybrid_rag.models import RagAnswer, SearchResult
-from hybrid_rag.storage.models import IndexTask
+from hybrid_rag.storage.models import EvaluationOptions, IndexTask
 
 logger = structlog.get_logger(__name__)
 T = TypeVar("T")
@@ -101,6 +101,20 @@ class ApiClient:
         with ExitStack() as stack:
             files = [(path.name, stack.enter_context(path.open("rb"))) for path in paths]
             return self.upload(files)
+
+    def index_evaluation(self, archive: BinaryIO, options: EvaluationOptions) -> IndexTask:
+        archive.seek(0)
+        request = self._http.build_request(
+            "POST",
+            f"{self.base_url}/evaluation/index",
+            data={key: str(value) for key, value in options.model_dump().items()},
+            files={"archive": ("corpus.zip", archive, "application/zip")},
+        )
+        return self._send(request, TypeAdapter(IndexTask))
+
+    def evaluation_index(self, version: str) -> EvaluationIndex:
+        request = self._http.build_request("GET", f"{self.base_url}/evaluation/index/{version}")
+        return self._send(request, TypeAdapter(EvaluationIndex))
 
     def status(self, task_id: str) -> IndexTask:
         request = self._http.build_request("GET", f"{self.base_url}/index/status/{task_id}")

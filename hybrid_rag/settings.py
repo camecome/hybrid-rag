@@ -14,10 +14,21 @@ class Settings:
     qwen: QwenConfig = field(default_factory=QwenConfig)
     max_upload_bytes: int = 20 * 1024 * 1024
     max_upload_files: int = 20
+    max_evaluation_files: int = 1000
+    max_evaluation_bytes: int = 100 * 1024 * 1024
     poll_seconds: float = 1.0
 
     def __post_init__(self) -> None:
-        if self.max_upload_bytes <= 0 or self.max_upload_files <= 0 or self.poll_seconds <= 0:
+        if (
+            min(
+                self.max_upload_bytes,
+                self.max_upload_files,
+                self.max_evaluation_files,
+                self.max_evaluation_bytes,
+                self.poll_seconds,
+            )
+            <= 0
+        ):
             raise ValueError("Upload limits and the worker polling interval must be positive.")
 
     @classmethod

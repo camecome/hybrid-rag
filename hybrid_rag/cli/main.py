@@ -6,6 +6,7 @@ import fire
 import structlog
 
 from hybrid_rag.client.api import ApiClient, ApiError
+from hybrid_rag.evaluation.runner import evaluate
 from hybrid_rag.index.retrieval import SearchMode
 from hybrid_rag.ingest.registry import LOADERS
 from hybrid_rag.logging_config import configure_logging
@@ -87,6 +88,17 @@ class RagCLI:
         """Read a source from the corpus version returned with an answer."""
         return self.client.source(source_id, version).model_dump_json(indent=2)
 
+    def evaluate(
+        self,
+        dataset: str = "hybrid_rag/evaluation/datasets/python_docs.json",
+        corpus: str = "data/evaluation/corpus",
+        results: str = "data/evaluation/results",
+        timeout: float = 7200,
+    ) -> str:
+        """Compare 128/256/480-token chunks with vector and hybrid Recall@5 over HTTP."""
+        folder = evaluate(self.client, Path(dataset), Path(corpus), Path(results), timeout)
+        return f"Results saved to: {folder}/"
+
 
 def main() -> None:
     configure_logging()
@@ -100,6 +112,7 @@ def main() -> None:
                 "status": cli.status,
                 "ask": cli.ask,
                 "source": cli.source,
+                "evaluate": cli.evaluate,
             }
         )
     except (ApiError, OSError, ValueError) as error:

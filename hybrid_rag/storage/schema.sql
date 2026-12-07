@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     target_version TEXT,
     corpus_version TEXT,
     chunk_count INTEGER,
-    error TEXT
+    error TEXT,
+    evaluation TEXT
 );
 CREATE TABLE IF NOT EXISTS documents (
     corpus_version TEXT NOT NULL,
@@ -18,3 +19,7 @@ CREATE TABLE IF NOT EXISTS documents (
     PRIMARY KEY (corpus_version, name)
 );
 CREATE INDEX IF NOT EXISTS tasks_status ON tasks(status);
+CREATE TABLE IF NOT EXISTS index_builds (
+    corpus_version TEXT PRIMARY KEY,
+    metadata TEXT NOT NULL
+);
