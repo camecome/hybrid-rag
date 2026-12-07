@@ -75,32 +75,27 @@ def test_ui_empty_question_and_index_error(client: ApiClient) -> None:
         assert "The index is not ready" in app.error[0].value
 
 
-def test_clear_selection_keeps_existing_tasks_and_question(client: ApiClient) -> None:
-    task = client.upload([("existing.txt", io.BytesIO(b"Already uploaded."))])
+def test_drop_selection_can_be_extended_before_indexing(client: ApiClient) -> None:
     with (
         patch("hybrid_rag.client.api.ApiClient", return_value=client),
         patch("hybrid_rag.logging_config.configure_logging"),
     ):
         app = AppTest.from_file(str(APP)).run()
+        assert not app.radio
+        assert next(button for button in app.button if button.label == "Проиндексировать").disabled
+        app.file_uploader[0].set_value([("docs/one/index.txt", b"One", "text/plain")]).run()
+        assert not client.tasks()
         app.file_uploader[0].set_value(
             [
-                ("one.txt", b"One", "text/plain"),
-                ("two.txt", b"Two", "text/plain"),
+                ("docs/one/index.txt", b"One", "text/plain"),
+                ("docs/two/index.txt", b"Two", "text/plain"),
             ]
         ).run()
-        app.text_area(key="question").input("Keep this question").run()
-        next(
-            button for button in app.button if button.label == "Clear selected files"
-        ).click().run()
+        assert not client.tasks()
+        next(button for button in app.button if button.label == "Проиндексировать").click().run()
         assert not app.exception and not app.error
-        assert app.file_uploader[0].value == []
-        assert next(button for button in app.button if button.label == "Upload and index").disabled
-        assert app.text_area(key="question").value == "Keep this question"
-        assert client.tasks() == [task]
-        app.file_uploader[0].set_value(("three.txt", b"Three", "text/plain")).run()
-        next(button for button in app.button if button.label == "Upload and index").click().run()
-        assert len(client.tasks()) == 2
-        assert client.tasks()[0].files == ["three.txt"]
+        assert len(client.tasks()) == 1
+        assert client.tasks()[0].files == ["one/index.txt", "two/index.txt"]
 
 
 def test_folder_upload_matches_cli_and_prepares_python_docs(
@@ -119,10 +114,8 @@ def test_folder_upload_matches_cli_and_prepares_python_docs(
         patch("hybrid_rag.logging_config.configure_logging"),
     ):
         app = AppTest.from_file(str(APP), default_timeout=15).run()
-        app.radio(key="upload_mode").set_value("Folder").run()
-        assert app.file_uploader[0].accept_directory
         app.file_uploader[0].set_value(uploads).run()
-        next(button for button in app.button if button.label == "Upload and index").click().run()
+        next(button for button in app.button if button.label == "Проиндексировать").click().run()
         assert not app.exception and not app.error and app.success
     tasks = client.tasks()
     assert len(tasks) == 2

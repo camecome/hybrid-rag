@@ -29,6 +29,14 @@ class StoredDocument(BaseModel):
     path: str
 
 
+class IndexProgress(BaseModel):
+    stage: Literal["queued", "indexing", "building_bm25", "publishing", "completed"] = "queued"
+    documents_total: int = Field(default=0, ge=0)
+    documents_processed: int = Field(default=0, ge=0)
+    chunks_indexed: int = Field(default=0, ge=0)
+    current_document: str | None = None
+
+
 class IndexTask(BaseModel):
     id: str
     status: Literal["queued", "running", "succeeded", "failed"]
@@ -40,3 +48,4 @@ class IndexTask(BaseModel):
     chunk_count: int | None = None
     error: str | None = None
     evaluation: EvaluationOptions | None = None
+    progress: IndexProgress = Field(default_factory=IndexProgress)

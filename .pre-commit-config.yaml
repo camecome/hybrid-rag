@@ -33,3 +33,10 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+
+      - id: folder-upload
+        name: Folder drag-and-drop multipart paths
+        entry: node --test hybrid_rag/tests/unit/folder_upload.test.mjs
+        language: system
+        pass_filenames: false
+        always_run: true

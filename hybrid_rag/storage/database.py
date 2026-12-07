@@ -9,7 +9,13 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
-from hybrid_rag.storage.models import EvaluationOptions, IndexBuild, IndexTask, StoredDocument
+from hybrid_rag.storage.models import (
+    EvaluationOptions,
+    IndexBuild,
+    IndexProgress,
+    IndexTask,
+    StoredDocument,
+)
 
 documents_adapter = TypeAdapter(list[StoredDocument])
 
@@ -23,6 +29,8 @@ def read_task(row: sqlite3.Row) -> IndexTask:
     values["files"] = [item.name for item in documents_adapter.validate_json(values.pop("uploads"))]
     if values.get("evaluation") is not None:
         values["evaluation"] = EvaluationOptions.model_validate_json(values["evaluation"])
+    if "progress" in values:
+        values["progress"] = IndexProgress.model_validate_json(values["progress"])
     return IndexTask.model_validate(values)
 
 
@@ -36,6 +44,10 @@ class Database:
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
             if "evaluation" not in columns:
                 connection.execute("ALTER TABLE tasks ADD COLUMN evaluation TEXT")
+            if "progress" not in columns:
+                connection.execute(
+                    "ALTER TABLE tasks ADD COLUMN progress TEXT NOT NULL DEFAULT '{}'"
+                )
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -161,12 +173,26 @@ class Database:
             raise KeyError(version)
         return read_task(row)
 
+    def update_progress(self, task_id: str, progress: IndexProgress) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                "UPDATE tasks SET progress=?, updated_at=? WHERE id=? AND status='running'",
+                (progress.model_dump_json(), now(), task_id),
+            )
+
     def succeed(self, task_id: str, version: str, chunk_count: int) -> None:
+        document_count = len(self.documents(version))
+        progress = IndexProgress(
+            stage="completed",
+            documents_total=document_count,
+            documents_processed=document_count,
+            chunks_indexed=chunk_count,
+        )
         with self.connect() as connection:
             connection.execute(
                 "UPDATE tasks SET status='succeeded', corpus_version=?, chunk_count=?, error=NULL, "
-                "updated_at=? WHERE id=? AND status='running'",
-                (version, chunk_count, now(), task_id),
+                "progress=?, updated_at=? WHERE id=? AND status='running'",
+                (version, chunk_count, progress.model_dump_json(), now(), task_id),
             )
 
     def fail(self, task_id: str, error: str) -> None:

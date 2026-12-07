@@ -1,4 +1,5 @@
 import json
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import fire
 import structlog
 
 from hybrid_rag.client.api import ApiClient, ApiError
+from hybrid_rag.client.progress import progress_text
 from hybrid_rag.evaluation.runner import evaluate
 from hybrid_rag.index.retrieval import SearchMode
 from hybrid_rag.ingest.python_docs import prepare_python_docs
@@ -13,6 +15,7 @@ from hybrid_rag.ingest.registry import LOADERS
 from hybrid_rag.logging_config import configure_logging
 from hybrid_rag.models import RagAnswer
 from hybrid_rag.settings import Settings
+from hybrid_rag.storage.models import IndexTask
 
 logger = structlog.get_logger(__name__)
 
@@ -20,6 +23,10 @@ logger = structlog.get_logger(__name__)
 def show_version() -> str:
     """Show the installed hybrid-rag version."""
     return version("hybrid-rag")
+
+
+def show_progress(task: IndexTask) -> None:
+    print(f"{task.id}: {progress_text(task)}", file=sys.stderr, flush=True)
 
 
 def document_paths(path: str) -> list[Path]:
@@ -69,7 +76,7 @@ class RagCLI:
         location = Path(path).expanduser()
         task = self.client.index(document_paths(path), root=location if location.is_dir() else None)
         if wait:
-            task = self.client.wait(task.id, timeout)
+            task = self.client.wait(task.id, timeout, on_progress=show_progress)
         return task.model_dump_json(indent=2)
 
     def index_python_docs(
@@ -88,7 +95,7 @@ class RagCLI:
         paths = prepare_python_docs(folder, Path(archive).expanduser() if archive else None)
         task = self.client.index(paths)
         if wait:
-            task = self.client.wait(task.id, timeout)
+            task = self.client.wait(task.id, timeout, on_progress=show_progress)
         return task.model_dump_json(indent=2)
 
     def status(self, task_id: str | None = None, wait: bool = False, timeout: float = 900) -> str:
@@ -97,7 +104,11 @@ class RagCLI:
             if wait:
                 raise ValueError("Specify a task ID to wait for.")
             return json.dumps([task.model_dump() for task in self.client.tasks()], indent=2)
-        task = self.client.wait(task_id, timeout) if wait else self.client.status(task_id)
+        task = (
+            self.client.wait(task_id, timeout, on_progress=show_progress)
+            if wait
+            else self.client.status(task_id)
+        )
         return task.model_dump_json(indent=2)
 
     def ask(self, question: str, mode: SearchMode = "hybrid", version: str | None = None) -> str:

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -8,12 +9,15 @@ from tokenizers import Tokenizer
 
 from hybrid_rag.config import ChunkingConfig
 from hybrid_rag.errors import VectorStoreError
+from hybrid_rag.index.bm25 import BM25Index
 from hybrid_rag.index.indexing import Indexer
 from hybrid_rag.jobs.indexing import IndexJobs
 from hybrid_rag.jobs.worker import worker_lock, worker_running
+from hybrid_rag.models import Chunk
 from hybrid_rag.settings import Settings
 from hybrid_rag.storage.database import Database
 from hybrid_rag.storage.files import save_upload
+from hybrid_rag.storage.models import IndexTask
 
 
 @pytest.fixture
@@ -169,6 +173,57 @@ def test_settings_from_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     assert settings.index.active_alias == "demo_current"
     assert settings.index.bm25_cache_dir == tmp_path / "bm25"
     assert settings.index.qdrant_url == "http://qdrant:6333"
+
+
+def test_progress_is_visible_during_batches_and_publication(jobs: IndexJobs) -> None:
+    task_id = upload(jobs, "long.txt", " ".join(f"word{i}" for i in range(90)))
+    observed: list[IndexTask] = []
+    embed = jobs.indexer.embeddings.embed_chunks
+    prepare = jobs.indexer.versions.prepare
+    publish = jobs.indexer.versions.publish
+
+    def record_embedding(chunks: Sequence[Chunk]) -> list[list[float]]:
+        observed.append(jobs.database.get_task(task_id))
+        return embed(chunks)
+
+    def record_prepare(version: str, expected_count: int | None = None) -> BM25Index:
+        observed.append(jobs.database.get_task(task_id))
+        return prepare(version, expected_count)
+
+    def record_publish(snapshot: BM25Index) -> None:
+        observed.append(jobs.database.get_task(task_id))
+        publish(snapshot)
+
+    with (
+        patch.object(jobs.indexer.embeddings, "embed_chunks", side_effect=record_embedding),
+        patch.object(jobs.indexer.versions, "prepare", side_effect=record_prepare),
+        patch.object(jobs.indexer.versions, "publish", side_effect=record_publish),
+    ):
+        jobs.run_once()
+
+    assert len(observed) >= 4
+    assert all(task.status == "running" for task in observed)
+    assert observed[0].progress.current_document == "long.txt"
+    assert observed[0].progress.chunks_indexed == 0
+    assert observed[1].progress.chunks_indexed == 2
+    assert [task.progress.stage for task in observed[-2:]] == ["building_bm25", "publishing"]
+    assert observed[-1].progress.documents_processed == 1
+    completed = jobs.database.get_task(task_id)
+    assert completed.progress.stage == "completed"
+    assert completed.progress.chunks_indexed == completed.chunk_count
+    assert Database(jobs.database.path).get_task(task_id).progress == completed.progress
+
+
+def test_progress_migrates_existing_database_without_losing_tasks(jobs: IndexJobs) -> None:
+    task_id = upload(jobs, "one.txt", "word0")
+    with jobs.database.connect() as connection:
+        connection.execute("ALTER TABLE tasks DROP COLUMN progress")
+    reopened = Database(jobs.database.path)
+    task = reopened.get_task(task_id)
+    assert task.status == "queued" and task.files == ["one.txt"]
+    assert task.progress.chunks_indexed == 0
+    assert jobs.run_once()
+    assert reopened.get_task(task_id).progress.stage == "completed"
 
 
 def test_upload_file_count_is_unlimited_unless_configured(monkeypatch: pytest.MonkeyPatch) -> None:

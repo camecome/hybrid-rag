@@ -1,6 +1,7 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from itertools import islice
 from time import perf_counter
+from typing import Literal
 from uuid import uuid4
 
 import structlog
@@ -17,6 +18,7 @@ from hybrid_rag.index.versions import CorpusVersions
 from hybrid_rag.models import Chunk, CorpusInfo
 
 logger = structlog.get_logger(__name__)
+IndexStage = Literal["indexing", "building_bm25", "publishing"]
 
 
 class Indexer:
@@ -31,7 +33,12 @@ class Indexer:
         self.bm25_config = bm25_config or BM25Config()
 
     def index_chunks(
-        self, chunks: Iterable[Chunk], *, version: str | None = None, activate: bool = True
+        self,
+        chunks: Iterable[Chunk],
+        *,
+        version: str | None = None,
+        activate: bool = True,
+        on_progress: Callable[[IndexStage, int], None] | None = None,
     ) -> CorpusInfo:
         """Build a complete corpus version without changing existing versions."""
         store = self.versions.store
@@ -54,9 +61,15 @@ class Indexer:
                     version, records, vectors, self.embeddings.config.model, self.bm25_config
                 )
                 seen.update(records)
+                if on_progress is not None:
+                    on_progress("indexing", len(seen))
                 batch = list(islice(iterator, store.config.batch_size))
+            if on_progress is not None:
+                on_progress("building_bm25", len(seen))
             snapshot = self.versions.prepare(version, expected_count=len(seen))
             if activate:
+                if on_progress is not None:
+                    on_progress("publishing", len(seen))
                 self.versions.publish(snapshot)
         except (
             EmbeddingServiceError,

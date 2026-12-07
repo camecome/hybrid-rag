@@ -1,8 +1,10 @@
+from importlib.resources import files
 from typing import BinaryIO
 
 import streamlit as st
 
 from hybrid_rag.client.api import ApiClient, ApiError
+from hybrid_rag.client.progress import progress_text
 from hybrid_rag.ingest.registry import LOADERS
 from hybrid_rag.logging_config import configure_logging
 from hybrid_rag.models import RagAnswer
@@ -23,15 +25,16 @@ def upload_documents(files: list[tuple[str, BinaryIO]], directory: bool = False)
     roots = {name.split("/")[0] for name, _ in files}
     if directory and len(roots) == 1 and all("/" in name for name, _ in files):
         files = [(name.split("/", 1)[1], stream) for name, stream in files]
+    if len({name for name, _ in files}) != len(files):
+        raise ValueError(
+            "Some files have the same path. Remove the duplicates and drop their common "
+            "parent folder instead. Dropping individual files does not include their "
+            "subfolder paths."
+        )
     for _, stream in files:
         stream.seek(0)
     with ApiClient() as client:
         return client.upload(files)
-
-
-def clear_uploads() -> None:
-    # File uploader values are read-only; a new widget key resets the selection.
-    st.session_state["upload_generation"] = st.session_state.get("upload_generation", 0) + 1
 
 
 @st.fragment(run_every="2s")
@@ -52,6 +55,7 @@ def show_tasks() -> None:
                 "ID": task.id,
                 "Files": ", ".join(task.files),
                 "Status": STATUSES[task.status],
+                "Progress": progress_text(task),
                 "Chunks": task.chunk_count,
                 "Error": task.error or "",
             }
@@ -60,6 +64,18 @@ def show_tasks() -> None:
         hide_index=True,
         width="stretch",
     )
+    for task in tasks:
+        if task.status == "running":
+            progress = task.progress
+            st.progress(
+                progress.documents_processed / max(progress.documents_total, 1),
+                text=f"{task.id}: {progress_text(task)}",
+            )
+    if any(task.status == "running" for task in tasks):
+        st.caption(
+            "The bar counts documents read across the full corpus, including existing documents. "
+            "Indexing finishes after all chunks, BM25, and publication are complete."
+        )
 
 
 def show_answer(answer: RagAnswer) -> None:
@@ -94,31 +110,31 @@ def show_answer(answer: RagAnswer) -> None:
 def main() -> None:
     configure_logging()
     st.set_page_config(page_title="hybrid-rag", page_icon="📚", layout="wide")
+    upload_script = files("hybrid_rag.ui").joinpath("folder_upload.js").read_text()
+    st.html(f"<script>{upload_script}</script>", unsafe_allow_javascript=True)
     st.title("Ask your documents")
     st.caption(
         "Upload documents, wait for indexing, and ask a question. Each question is independent."
     )
-    mode = st.radio("Upload", ["Files", "Folder"], horizontal=True, key="upload_mode")
+    st.html(
+        """<style>
+        .st-key-documents [data-testid="stFileUploaderDropzone"] button:not([aria-label]),
+        .st-key-documents button[aria-label="Add files"] { display: none; }
+        </style>"""
+    )
     uploads = st.file_uploader(
-        "Documents",
+        "Перетащите сюда файлы или папки",
         type=[extension[1:] for extension in LOADERS],
-        accept_multiple_files="directory" if mode == "Folder" else True,
-        key=f"documents-{st.session_state.get('upload_generation', 0)}",
-        help="Choose Folder to include subfolders and preserve document paths.",
+        accept_multiple_files=True,
+        key="documents",
+        help="Можно добавить несколько файлов или папок. Пути вложенных файлов сохраняются.",
     )
-    index_column, clear_column = st.columns(2)
-    submit_upload = index_column.button("Upload and index", disabled=not uploads)
-    clear_column.button(
-        "Clear selected files",
-        disabled=not uploads,
-        on_click=clear_uploads,
-        help="Clears this selection. Documents already in the index are kept.",
-    )
+    submit_upload = st.button("Проиндексировать", disabled=not uploads)
     if submit_upload:
         try:
             with st.spinner("Uploading documents…"):
                 task = upload_documents(
-                    [(upload.name, upload) for upload in uploads], directory=mode == "Folder"
+                    [(upload.name, upload) for upload in uploads], directory=True
                 )
             st.success(f"Indexing task created: {task.id}")
             if len(task.files) < len(uploads):

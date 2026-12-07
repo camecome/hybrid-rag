@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     corpus_version TEXT,
     chunk_count INTEGER,
     error TEXT,
-    evaluation TEXT
+    evaluation TEXT,
+    progress TEXT NOT NULL DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS documents (
     corpus_version TEXT NOT NULL,

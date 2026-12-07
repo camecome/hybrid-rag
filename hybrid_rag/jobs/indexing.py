@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 
 import structlog
@@ -7,12 +7,12 @@ from tokenizers import Tokenizer
 from hybrid_rag.config import ChunkingConfig
 from hybrid_rag.errors import IndexConsistencyError, IndexNotReadyError
 from hybrid_rag.evaluation.provenance import code_version
-from hybrid_rag.index.indexing import Indexer
+from hybrid_rag.index.indexing import Indexer, IndexStage
 from hybrid_rag.ingest.pipeline import ingest_document
 from hybrid_rag.models import Chunk
 from hybrid_rag.settings import Settings
 from hybrid_rag.storage.database import Database
-from hybrid_rag.storage.models import IndexBuild, StoredDocument
+from hybrid_rag.storage.models import IndexBuild, IndexProgress, StoredDocument
 
 logger = structlog.get_logger(__name__)
 
@@ -51,12 +51,19 @@ class IndexJobs:
                 logger.warning("index_task_interrupted", task_id=task.id, error=error)
 
     def chunks(
-        self, documents: list[StoredDocument], config: ChunkingConfig | None = None
+        self,
+        documents: list[StoredDocument],
+        config: ChunkingConfig | None = None,
+        on_document: Callable[[int, str | None], None] | None = None,
     ) -> Iterator[Chunk]:
-        for document in documents:
+        for index, document in enumerate(documents):
+            if on_document is not None:
+                on_document(index, document.name)
             path = self.settings.data_dir / document.path
             for chunk in ingest_document(path, self.tokenizer, config or self.settings.chunking):
                 yield replace(chunk, source=document.name)
+        if on_document is not None:
+            on_document(len(documents), None)
 
     def run_once(self) -> bool:
         self.recover()
@@ -75,6 +82,18 @@ class IndexJobs:
             merged = {document.name: document for document in documents}
             merged.update({document.name: document for document in self.database.uploads(task.id)})
             documents = sorted(merged.values(), key=lambda document: document.name)
+            progress = IndexProgress(stage="indexing", documents_total=len(documents))
+
+            def document_progress(processed: int, name: str | None) -> None:
+                progress.documents_processed = processed
+                progress.current_document = name
+                self.database.update_progress(task.id, progress)
+
+            def index_progress(stage: IndexStage, count: int) -> None:
+                progress.stage = stage
+                progress.chunks_indexed = count
+                self.database.update_progress(task.id, progress)
+
             assert task.target_version is not None
             self.database.save_manifest(task.target_version, documents)
             config = self.settings.chunking
@@ -88,9 +107,10 @@ class IndexJobs:
                 task.target_version, IndexBuild(chunking=config, code=self.code)
             )
             info = self.indexer.index_chunks(
-                self.chunks(documents, config),
+                self.chunks(documents, config, document_progress),
                 version=task.target_version,
                 activate=task.evaluation is None,
+                on_progress=index_progress,
             )
             self.database.succeed(task.id, info.version, info.chunk_count)
             logger.info("index_task_succeeded", task_id=task.id, corpus_version=info.version)

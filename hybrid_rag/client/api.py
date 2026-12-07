@@ -1,6 +1,6 @@
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from pathlib import Path
 from types import TracebackType
@@ -132,12 +132,22 @@ class ApiClient:
         )
         return self._send(request, TypeAdapter(list[IndexTask]))
 
-    def wait(self, task_id: str, timeout: float = 900, poll_seconds: float = 1) -> IndexTask:
+    def wait(
+        self,
+        task_id: str,
+        timeout: float = 900,
+        poll_seconds: float = 1,
+        on_progress: Callable[[IndexTask], None] | None = None,
+    ) -> IndexTask:
         if timeout <= 0 or not 0 < poll_seconds <= 60:
             raise ValueError("Use a positive timeout and a polling interval of at most 60 seconds.")
         deadline = time.monotonic() + timeout
+        previous: IndexTask | None = None
         while True:
             task = self.status(task_id)
+            if on_progress is not None and task != previous:
+                on_progress(task)
+            previous = task
             if task.status == "succeeded":
                 return task
             if task.status == "failed":

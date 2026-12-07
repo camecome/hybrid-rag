@@ -7,7 +7,7 @@ import httpx
 import pytest
 from tokenizers import Tokenizer
 
-from hybrid_rag.cli.main import RagCLI, document_paths, main
+from hybrid_rag.cli.main import RagCLI, document_paths, main, show_progress
 from hybrid_rag.client.api import ApiClient, ApiError
 from hybrid_rag.config import ChunkingConfig
 from hybrid_rag.index.indexing import Indexer
@@ -98,7 +98,7 @@ def test_python_docs_command_can_wait(
     client: ApiClient, python_docs_archive: Path, tmp_path: Path
 ) -> None:
     with patch.object(
-        client, "wait", side_effect=lambda task_id, timeout: client.status(task_id)
+        client, "wait", side_effect=lambda task_id, timeout, **kwargs: client.status(task_id)
     ) as wait:
         task = json.loads(
             RagCLI(client).index_python_docs(
@@ -108,7 +108,7 @@ def test_python_docs_command_can_wait(
                 timeout=30,
             )
         )
-    wait.assert_called_once_with(task["id"], 30)
+    wait.assert_called_once_with(task["id"], 30, on_progress=show_progress)
 
 
 def test_fire_exposes_python_docs_command(
@@ -204,6 +204,51 @@ def test_file_stream_is_not_closed_by_upload(client: ApiClient) -> None:
     assert not stream.closed
 
 
+def test_cli_wait_prints_progress_before_completion(capsys: pytest.CaptureFixture[str]) -> None:
+    payload = {
+        "id": "task",
+        "files": ["doc.md"],
+        "created_at": "now",
+        "updated_at": "now",
+    }
+    responses = iter(
+        [
+            dict(payload, status="queued"),
+            dict(
+                payload,
+                status="running",
+                progress={"stage": "indexing", "documents_total": 1, "chunks_indexed": 32},
+            ),
+            dict(
+                payload,
+                status="succeeded",
+                chunk_count=40,
+                progress={
+                    "stage": "completed",
+                    "documents_total": 1,
+                    "documents_processed": 1,
+                    "chunks_indexed": 40,
+                },
+            ),
+        ]
+    )
+    observed_output: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        observed_output.append(capsys.readouterr().err)
+        return httpx.Response(200, json=next(responses))
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(respond)) as http,
+        patch("hybrid_rag.client.api.time.sleep"),
+    ):
+        result = RagCLI(ApiClient(http_client=http)).status("task", wait=True)
+    assert "Queued" in observed_output[1]
+    assert "chunks indexed: 32" in observed_output[2]
+    assert "Completed" in capsys.readouterr().err
+    assert json.loads(result)["status"] == "succeeded"
+
+
 def test_folder_validation(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no supported"):
         document_paths(str(tmp_path))
@@ -222,7 +267,7 @@ def test_fire_command_dispatch(client: ApiClient, capsys: pytest.CaptureFixture[
         patch("sys.argv", ["rag", "version"]),
     ):
         main()
-    assert "0.1.3" in capsys.readouterr().out
+    assert RagCLI(client).version() in capsys.readouterr().out
 
 
 def test_client_owns_session_and_validates_url() -> None:
