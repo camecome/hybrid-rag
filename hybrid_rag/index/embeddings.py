@@ -46,13 +46,13 @@ class EmbeddingClient:
 
     def embed_chunks(self, chunks: Sequence[Chunk]) -> list[list[float]]:
         if any(not chunk.text.strip() for chunk in chunks):
-            raise ValueError("Нельзя вычислить эмбеддинг пустого чанка.")
+            raise ValueError("Cannot embed an empty chunk.")
         return self._embed([format_passage(chunk.text, chunk.heading) for chunk in chunks])
 
     def embed_query(self, query: str) -> list[float]:
         query = query.strip()
         if not query:
-            raise ValueError("Вопрос не может быть пустым или состоять из пробелов.")
+            raise ValueError("The question must contain non-whitespace text.")
         return self._embed([f"query: {query}"])[0]
 
     def _embed(self, texts: list[str]) -> list[list[float]]:
@@ -73,14 +73,14 @@ class EmbeddingClient:
             data = _Response.model_validate_json(response.content).data
             data.sort(key=lambda item: item.index)
             if [item.index for item in data] != list(range(len(texts))):
-                raise ValueError("Сервер вернул неполный набор эмбеддингов или неверные индексы.")
+                raise ValueError("The server returned missing embeddings or invalid indices.")
             vectors = [item.embedding for item in data]
             if any(len(vector) != self.config.dimensions for vector in vectors):
                 raise ValueError(
-                    "Размерность ответа сервера не совпадает с настройкой эмбеддингов."
+                    "The embedding dimensions returned by the server do not match the settings."
                 )
             if any(not any(vector) for vector in vectors):
-                raise ValueError("Сервер вернул нулевой вектор эмбеддинга.")
+                raise ValueError("The server returned a zero embedding vector.")
         except EmbeddingInputError as error:
             logger.warning("embedding_input_rejected", code=error.code, error=str(error))
             raise
@@ -91,7 +91,7 @@ class EmbeddingClient:
                 error_type=type(error).__name__,
                 error=str(error),
             )
-            raise EmbeddingServiceError(f"Ошибка сервера эмбеддингов: {error}") from error
+            raise EmbeddingServiceError(f"Embedding service failed: {error}") from error
         logger.info(
             "embeddings_computed",
             model=self.config.model,

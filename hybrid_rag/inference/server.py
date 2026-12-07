@@ -94,7 +94,7 @@ def create_app(config: E5ServerConfig | None = None) -> FastAPI:
     @app.get("/health")
     def health() -> JSONResponse:
         if encoder is None:
-            return error_response(503, "Модель E5 ещё не готова.", "model_not_ready")
+            return error_response(503, "The E5 model is not ready yet.", "model_not_ready")
         return JSONResponse(
             {
                 "status": "ok",
@@ -117,19 +117,19 @@ def create_app(config: E5ServerConfig | None = None) -> FastAPI:
         if body.model != config.model:
             return error_response(
                 404,
-                "Запрошенная модель не обслуживается этим сервером.",
+                "The requested model is not served by this server.",
                 "model_not_found",
                 "model",
             )
         if body.dimensions is not None and body.dimensions != config.dimensions:
             return error_response(
                 400,
-                "E5 поддерживает только размерность 384.",
+                "E5 supports only 384-dimensional embeddings.",
                 "unsupported_dimensions",
                 "dimensions",
             )
         if encoder is None:
-            return error_response(503, "Модель E5 ещё не готова.", "model_not_ready")
+            return error_response(503, "The E5 model is not ready yet.", "model_not_ready")
         texts = [body.input] if isinstance(body.input, str) else body.input
         try:
             vectors, tokens = encoder.encode(texts)
@@ -137,7 +137,7 @@ def create_app(config: E5ServerConfig | None = None) -> FastAPI:
             return error_response(400, str(error), error.code, "input")
         except (RuntimeError, OSError):
             logger.exception("e5_inference_failed", input_count=len(texts))
-            return error_response(503, "Не удалось вычислить эмбеддинги E5.", "inference_failed")
+            return error_response(503, "Could not compute E5 embeddings.", "inference_failed")
         data = []
         for index, vector in enumerate(vectors):
             embedding: list[float] | str = vector

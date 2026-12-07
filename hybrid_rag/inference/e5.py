@@ -28,7 +28,7 @@ class E5Encoder:
         self.tokenizer.no_padding()
         pad_id = self.tokenizer.token_to_id("<pad>")
         if pad_id is None:
-            raise ValueError("У токенизатора E5 отсутствует <pad>.")
+            raise ValueError("The E5 tokenizer has no <pad> token.")
         self.tokenizer.enable_padding(pad_id=pad_id, pad_token="<pad>")
         self.model = model.to(config.device).eval()
         self._lock = Lock()
@@ -50,14 +50,14 @@ class E5Encoder:
 
     def encode(self, texts: list[str]) -> tuple[list[list[float]], int]:
         if not 0 < len(texts) <= self.config.max_batch_size:
-            raise EmbeddingInputError(f"Передайте от 1 до {self.config.max_batch_size} текстов.")
+            raise EmbeddingInputError(f"Provide between 1 and {self.config.max_batch_size} texts.")
         for text in texts:
             if len(text) > self.config.max_input_chars:
-                raise EmbeddingInputError("Текст превышает лимит символов запроса.")
+                raise EmbeddingInputError("The text exceeds the request character limit.")
             prefix, separator, content = text.partition(": ")
             if not separator or prefix not in {"query", "passage"} or not content.strip():
                 raise EmbeddingInputError(
-                    "Каждый текст должен начинаться с query: или passage: и содержать текст."
+                    "Each text must start with query: or passage: followed by non-empty text."
                 )
         started = perf_counter()
         # Serialize inference to keep concurrent batches from exhausting memory.
@@ -66,8 +66,8 @@ class E5Encoder:
             lengths = [sum(encoding.attention_mask) for encoding in encodings]
             if max(lengths) > self.config.max_tokens:
                 raise EmbeddingInputError(
-                    f"Текст содержит больше {self.config.max_tokens} токенов E5 с учётом префикса. "
-                    "Сократите вопрос или размер чанка.",
+                    f"The text exceeds {self.config.max_tokens} E5 tokens including the prefix. "
+                    "Shorten the question or reduce the chunk size.",
                     "context_length_exceeded",
                 )
             vectors: list[list[float]] = []
@@ -87,7 +87,7 @@ class E5Encoder:
                     or not torch.isfinite(pooled).all()
                     or (pooled.norm(dim=1) == 0).any()
                 ):
-                    raise RuntimeError("E5 вернул некорректные векторы.")
+                    raise RuntimeError("E5 returned invalid vectors.")
                 vectors.extend(pooled.cpu().tolist())
         tokens = sum(lengths)
         logger.info(

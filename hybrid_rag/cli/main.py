@@ -33,8 +33,6 @@ def document_paths(path: str) -> list[Path]:
     )
     if not paths:
         raise ValueError("The folder contains no supported documents.")
-    if len({item.name for item in paths}) != len(paths):
-        raise ValueError("Files in different folders must have distinct filenames.")
     return paths
 
 
@@ -68,7 +66,8 @@ class RagCLI:
 
     def index(self, path: str, wait: bool = False, timeout: float = 900) -> str:
         """Upload a file or folder; optionally wait for the indexing task."""
-        task = self.client.index(document_paths(path))
+        location = Path(path).expanduser()
+        task = self.client.index(document_paths(path), root=location if location.is_dir() else None)
         if wait:
             task = self.client.wait(task.id, timeout)
         return task.model_dump_json(indent=2)

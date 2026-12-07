@@ -43,12 +43,12 @@ class Indexer:
             iterator = iter(chunks)
             batch = list(islice(iterator, store.config.batch_size))
             if not batch:
-                raise ValueError("Нельзя построить индекс без чанков. Сначала загрузите документы.")
+                raise ValueError("Cannot build an empty index. Upload documents first.")
             store.create_version(version, self.embeddings.config.dimensions)
             while batch:
                 records = {chunk_id(chunk): chunk for chunk in batch}
                 if len(records) != len(batch) or seen.intersection(records):
-                    raise ValueError("В корпусе повторяются одинаковые чанки.")
+                    raise ValueError("The corpus contains duplicate chunks.")
                 vectors = self.embeddings.embed_chunks(batch)
                 store.upsert(
                     version, records, vectors, self.embeddings.config.model, self.bm25_config

@@ -31,21 +31,21 @@ def load_document(path: Path) -> Iterator[Section]:
     try:
         loader = LOADERS.get(path.suffix.lower())
         if loader is None:
-            extension = path.suffix or "(без расширения)"
-            raise UnsupportedDocumentError(f"Формат «{extension}» не поддержан.")
+            extension = path.suffix or "(no extension)"
+            raise UnsupportedDocumentError(f"Unsupported document format: {extension}.")
         for section in loader(path):
             if section.text.strip():
                 count += 1
                 yield section
         if not count:
             raise EmptyDocumentError(
-                f"В файле «{path.name}» не найден текст. "
-                "Пустые файлы и сканы без OCR не поддержаны."
+                f"No text found in {path.name}. "
+                "Empty files and scanned documents without OCR are not supported."
             )
     except DocumentReadError as error:
         logger.error("document_read_failed", file=str(path), error=str(error))
         raise
     except (OSError, UnicodeError) as error:
         logger.error("document_read_failed", file=str(path), error=str(error))
-        raise DocumentReadError(f"Не удалось прочитать «{path.name}»: {error}") from error
+        raise DocumentReadError(f"Could not read {path.name}: {error}") from error
     logger.info("document_loaded", file=str(path), section_count=count)

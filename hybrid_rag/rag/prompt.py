@@ -57,6 +57,6 @@ def validate_chat_template(template: str, messages: Sequence[ChatMessage]) -> No
             )
         )
     except TemplateError as error:
-        raise ValueError("Не удалось проверить шаблон сообщений Ollama.") from error
+        raise ValueError("Could not validate the Ollama message template.") from error
     if rendered != render_chatml(messages):
-        raise ValueError("Шаблон Ollama формирует сообщения иначе, чем локальный ChatML.")
+        raise ValueError("The Ollama template does not match the local ChatML format.")

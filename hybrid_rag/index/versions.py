@@ -21,7 +21,7 @@ class CorpusVersions:
     def prepare(self, version: str, expected_count: int | None = None) -> BM25Index:
         info, chunks = self.store.read_corpus(version)
         if expected_count is not None and info.chunk_count != expected_count:
-            raise IndexConsistencyError("В Qdrant записаны не все чанки нового корпуса.")
+            raise IndexConsistencyError("Some chunks of the new corpus are missing from Qdrant.")
         index = BM25Index.from_chunks(info, chunks)
         self._save(index)
         return index
@@ -29,7 +29,7 @@ class CorpusVersions:
     def publish(self, index: BM25Index) -> None:
         version = index.data.info.version
         if not self._path(version).is_file():
-            raise IndexConsistencyError("Нельзя опубликовать корпус до подготовки кеша BM25.")
+            raise IndexConsistencyError("Prepare the BM25 cache before publishing the corpus.")
         self.store.publish_version(version)
         self._cached = index
 
@@ -42,7 +42,7 @@ class CorpusVersions:
         try:
             index = BM25Index(BM25Data.model_validate_json(path.read_bytes()))
             if index.data.info.version != version:
-                raise IndexConsistencyError("Кеш BM25 относится к другой версии корпуса.")
+                raise IndexConsistencyError("The BM25 cache belongs to another corpus version.")
         except FileNotFoundError:
             logger.info("bm25_cache_rebuilding", corpus_version=version)
             index = self.prepare(version)
@@ -51,7 +51,7 @@ class CorpusVersions:
             index = self.prepare(version)
         except OSError as error:
             logger.error("bm25_cache_read_failed", corpus_version=version, error=str(error))
-            raise IndexConsistencyError(f"Не удалось прочитать кеш BM25: {error}") from error
+            raise IndexConsistencyError(f"Could not read the BM25 cache: {error}") from error
         self._cached = index
         return index
 
@@ -75,7 +75,7 @@ class CorpusVersions:
             temporary.replace(path)
         except OSError as error:
             logger.error("bm25_cache_write_failed", corpus_version=version, error=str(error))
-            raise IndexConsistencyError(f"Не удалось сохранить кеш BM25: {error}") from error
+            raise IndexConsistencyError(f"Could not save the BM25 cache: {error}") from error
         finally:
             if temporary is not None:
                 try:

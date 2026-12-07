@@ -21,9 +21,11 @@ class BM25Index:
     def __init__(self, data: BM25Data) -> None:
         size = len(data.source_ids)
         if size == 0 or size != data.info.chunk_count or size != len(data.tokens):
-            raise IndexConsistencyError("В кеше BM25 не совпадают количества чанков и токенов.")
+            raise IndexConsistencyError(
+                "The BM25 cache has different counts of chunks and token lists."
+            )
         if len(set(data.source_ids)) != size:
-            raise IndexConsistencyError("В кеше BM25 повторяются идентификаторы чанков.")
+            raise IndexConsistencyError("The BM25 cache contains duplicate chunk identifiers.")
         self.data = data
         self._terms = [set(tokens) for tokens in data.tokens]
         config = data.info.bm25_config
@@ -45,7 +47,7 @@ class BM25Index:
 
     def search(self, query: str, limit: int) -> list[tuple[str, float]]:
         if limit <= 0:
-            raise ValueError("Количество результатов должно быть положительным.")
+            raise ValueError("The result count must be positive.")
         tokens = tokenize(query)
         if not tokens or self._bm25 is None:
             return []

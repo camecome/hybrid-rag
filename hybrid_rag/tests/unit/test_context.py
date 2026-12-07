@@ -80,13 +80,13 @@ def test_no_fragment_fits_is_not_treated_as_missing_information(
 ) -> None:
     count = context.build("q", []).token_count
     config = replace(context.config, context_window=count + context.config.max_answer_tokens)
-    with pytest.raises(ContextBudgetError, match="фрагмент"):
+    with pytest.raises(ContextBudgetError, match="source excerpt"):
         ContextBuilder(qwen_tokenizer, config).build("q", search_hits)
 
 
 @pytest.mark.parametrize("query", ["", " ", "\t\n"])
 def test_blank_questions(context: ContextBuilder, query: str) -> None:
-    with pytest.raises(ValueError, match="пустым"):
+    with pytest.raises(ValueError, match="non-whitespace"):
         context.build(query, [])
 
 
@@ -97,7 +97,7 @@ def test_question_budget_counts_chat_template(
     count = context.build(query, []).token_count
     fitting = replace(context.config, context_window=count + context.config.max_answer_tokens)
     assert ContextBuilder(qwen_tokenizer, fitting).validate_query(query) == query
-    with pytest.raises(QueryTooLongError, match="сократите"):
+    with pytest.raises(QueryTooLongError, match="shorten"):
         ContextBuilder(
             qwen_tokenizer, replace(fitting, context_window=fitting.context_window - 1)
         ).build(query, [])
@@ -122,12 +122,12 @@ def test_wrong_tokenizer_and_impossible_instruction_budget(
 ) -> None:
     with pytest.raises(ValueError, match="ChatML"):
         ContextBuilder(tokenizer)
-    with pytest.raises(ContextBudgetError, match="инструкций"):
+    with pytest.raises(ContextBudgetError, match="instructions"):
         ContextBuilder(qwen_tokenizer, QwenConfig(context_window=10, max_answer_tokens=5))
 
 
 def test_empty_source_rejected(context: ContextBuilder) -> None:
-    with pytest.raises(ValueError, match="не содержит текста"):
+    with pytest.raises(ValueError, match="contains no text"):
         context.build("q", [SearchHit("empty", Chunk("empty.md", " ", 0, 0, 1), 1.0)])
 
 

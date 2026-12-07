@@ -7,7 +7,7 @@ def reciprocal_rank_fusion(
 ) -> list[tuple[str, float]]:
     """Merge one-based ranks rather than incomparable raw scores."""
     if k < 0:
-        raise ValueError("Константа RRF должна быть неотрицательной.")
+        raise ValueError("The RRF constant must be non-negative.")
     scores: dict[str, float] = defaultdict(float)
     for ranking in rankings:
         for rank, source_id in enumerate(dict.fromkeys(ranking), start=1):

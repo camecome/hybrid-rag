@@ -1,6 +1,6 @@
 [project]
 name = "hybrid-rag"
-version = "0.1.2"
+version = "0.1.3"
 description = "A document question-answering service with hybrid retrieval."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

@@ -90,15 +90,15 @@ def test_empty_index_and_blank_query_are_rejected_before_embedding(
     retriever: Retriever,
     embedding_requests: list[httpx.Request],
 ) -> None:
-    with pytest.raises(IndexNotReadyError, match="Сначала загрузите"):
+    with pytest.raises(IndexNotReadyError, match="Upload documents"):
         retriever.retrieve("question")
-    with pytest.raises(ValueError, match="пустым"):
+    with pytest.raises(ValueError, match="non-whitespace"):
         retriever.retrieve(" \n\t")
     assert embedding_requests == []
 
 
 def test_empty_corpus_does_not_create_collection(indexer: Indexer, qdrant: QdrantClient) -> None:
-    with pytest.raises(ValueError, match="без чанков"):
+    with pytest.raises(ValueError, match="empty index"):
         indexer.index_chunks([])
     assert qdrant.get_collections().collections == []
 
@@ -109,7 +109,7 @@ def test_duplicate_chunks_do_not_replace_current_version(
     sample_chunks: list[Chunk],
 ) -> None:
     info = indexer.index_chunks(sample_chunks)
-    with pytest.raises(ValueError, match="повторяются"):
+    with pytest.raises(ValueError, match="duplicate"):
         indexer.index_chunks(sample_chunks + sample_chunks[:1])
     assert vector_store.current_version() == info.version
 
@@ -145,7 +145,7 @@ def test_cache_write_failure_prevents_publication(
 ) -> None:
     old = indexer.index_chunks(sample_chunks)
     with patch.object(Path, "replace", side_effect=OSError("disk full")):
-        with pytest.raises(IndexConsistencyError, match="сохранить кеш"):
+        with pytest.raises(IndexConsistencyError, match="save the BM25 cache"):
             indexer.index_chunks(sample_chunks[:1])
     assert vector_store.current_version() == old.version
 
@@ -299,7 +299,7 @@ def test_embedding_model_mismatch_is_rejected(
 ) -> None:
     indexer.index_chunks(sample_chunks)
     client = EmbeddingClient(EmbeddingConfig(model="different-model", dimensions=3), embedding_http)
-    with pytest.raises(IndexConsistencyError, match="Модель"):
+    with pytest.raises(IndexConsistencyError, match="embedding model"):
         Retriever(client, versions).retrieve("numpy")
 
 
@@ -373,13 +373,13 @@ def test_missing_source_and_wrong_payload_version_are_errors(
     sample_chunks: list[Chunk],
 ) -> None:
     info = indexer.index_chunks(sample_chunks)
-    with pytest.raises(IndexConsistencyError, match="отсутствуют"):
+    with pytest.raises(IndexConsistencyError, match="missing chunks"):
         vector_store.get_chunks(info.version, [str(uuid4())])
     source_id = chunk_id(sample_chunks[0])
     qdrant.set_payload(
         vector_store.collection_name(info.version), {"version": uuid4().hex}, [source_id]
     )
-    with pytest.raises(IndexConsistencyError, match="другой версии"):
+    with pytest.raises(IndexConsistencyError, match="another corpus version"):
         vector_store.get_chunks(info.version, [source_id])
 
 
@@ -399,10 +399,10 @@ def test_alias_to_foreign_collection_is_rejected(
             )
         ]
     )
-    with pytest.raises(IndexConsistencyError, match="постороннюю"):
+    with pytest.raises(IndexConsistencyError, match="unexpected collection"):
         vector_store.current_version()
 
 
 def test_version_paths_cannot_escape_cache_directory(versions: CorpusVersions) -> None:
-    with pytest.raises(ValueError, match="идентификатор"):
+    with pytest.raises(ValueError, match="identifier"):
         versions.load("../../other")

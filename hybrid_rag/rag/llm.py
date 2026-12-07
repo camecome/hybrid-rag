@@ -78,7 +78,7 @@ class QwenClient:
             response.raise_for_status()
             model = _OllamaModel.model_validate_json(response.content)
             if model.messages:
-                raise ValueError("В модели Ollama не должно быть встроенной истории сообщений.")
+                raise ValueError("The Ollama model must not contain built-in message history.")
             windows = re.findall(r"(?m)^\s*num_ctx\s+(\d+)\s*$", model.parameters)
             validate_chat_template(model.template, messages)
             if (
@@ -86,24 +86,26 @@ class QwenClient:
                 or int(windows[0]) < self.config.context_window
                 or model.model_info.context_length < self.config.context_window
             ):
-                raise ValueError("Окно Ollama меньше настроенного или num_ctx не задан явно.")
+                raise ValueError(
+                    "The Ollama context window is too small, or num_ctx is not explicitly set."
+                )
         except httpx.HTTPError as error:
             logger.error("llm_request_failed", operation="show", error=str(error))
-            raise LLMServiceError(f"Не удалось проверить модель Ollama: {error}") from error
+            raise LLMServiceError(f"Could not validate the Ollama model: {error}") from error
         except (ValidationError, ValueError) as error:
             logger.error("llm_configuration_invalid", model=self.config.model, error=str(error))
             raise LLMConfigurationError(
-                f"Настройки Ollama не согласованы с приложением: {error} "
-                "Создайте модель из hybrid_rag/inference/qwen.Modelfile."
+                f"The Ollama settings do not match the application: {error} "
+                "Create the model from hybrid_rag/inference/qwen.Modelfile."
             ) from error
 
     def generate(self, prompt: PreparedPrompt) -> Generation:
         if [message.role for message in prompt.messages] != ["system", "user"]:
-            raise ValueError("Qwen ожидает одну системную инструкцию и один независимый вопрос.")
+            raise ValueError("Qwen expects one system instruction and one independent question.")
         if not prompt.sources:
-            raise ValueError("Нельзя вызывать Qwen без источников.")
+            raise ValueError("Cannot call Qwen without sources.")
         if prompt.token_count > self.config.input_budget:
-            raise ValueError("Промпт превышает входной бюджет Qwen.")
+            raise ValueError("The prompt exceeds the Qwen input budget.")
         self.validate_model(prompt.messages)
         started = perf_counter()
         try:
@@ -124,18 +126,16 @@ class QwenClient:
             choice = completion.choices[0]
             text = choice.message.content.strip()
             if not text:
-                raise ValueError("Ollama вернул пустой ответ.")
+                raise ValueError("Ollama returned an empty answer.")
             if completion.usage is not None:
                 # A mismatch can indicate a different tokenizer or server-side truncation.
                 if completion.usage.prompt_tokens != prompt.token_count:
-                    raise ValueError(
-                        "Число входных токенов Ollama не совпадает с локальным подсчётом."
-                    )
+                    raise ValueError("The Ollama input token count differs from the local count.")
                 if completion.usage.completion_tokens > self.config.max_answer_tokens:
-                    raise ValueError("Ollama превысил лимит токенов ответа.")
+                    raise ValueError("Ollama exceeded the output token limit.")
         except (httpx.HTTPError, ValidationError, ValueError) as error:
             logger.error("llm_request_failed", operation="chat", error=str(error))
-            raise LLMServiceError(f"Ошибка генерации Qwen: {error}") from error
+            raise LLMServiceError(f"Qwen generation failed: {error}") from error
         logger.info(
             "llm_completed",
             model=self.config.model,

@@ -119,9 +119,9 @@ def test_empty_inputs_do_not_call_http(
     embeddings: EmbeddingClient, embedding_requests: list[httpx.Request]
 ) -> None:
     assert embeddings.embed_chunks([]) == []
-    with pytest.raises(ValueError, match="пустым"):
+    with pytest.raises(ValueError, match="non-whitespace"):
         embeddings.embed_query(" \t\n")
-    with pytest.raises(ValueError, match="пустого"):
+    with pytest.raises(ValueError, match="empty chunk"):
         embeddings.embed_chunks([Chunk("a", " ", 0, 0, 1)])
     assert embedding_requests == []
 

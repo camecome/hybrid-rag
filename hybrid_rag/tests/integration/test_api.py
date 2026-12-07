@@ -123,6 +123,9 @@ def test_unpublished_collection_cannot_be_requested(
     [
         [("files", ("empty.txt", b""))],
         [("files", ("../escape.txt", b"text"))],
+        [("files", ("a/../escape.txt", b"text"))],
+        [("files", ("a//escape.txt", b"text"))],
+        [("files", ("/absolute.txt", b"text"))],
         [("files", ("file.exe", b"text"))],
         [("files", ("big.txt", b"x" * 1001))],
         [("files", ("same.txt", b"a")), ("files", ("same.txt", b"b"))],
@@ -148,6 +151,14 @@ def test_upload_respects_explicit_file_count_limit(rag: RagService, tmp_path: Pa
 
 def test_missing_upload_files_create_no_job(api: TestClient) -> None:
     assert api.post("/index").status_code == 422
+    assert api.get("/index/tasks").json() == []
+
+
+def test_python_utility_pages_do_not_create_empty_job(api: TestClient) -> None:
+    page = b'<title>Python 3.15 documentation</title><main role="main">Search</main>'
+    response = api.post("/index", files=[("files", ("search.html", page))])
+    assert response.status_code == 422
+    assert "No indexable documents" in response.json()["detail"]["message"]
     assert api.get("/index/tasks").json() == []
 
 

@@ -37,16 +37,18 @@ def qdrant_request(operation: str) -> Iterator[None]:
         yield
     except (UnexpectedResponse, ResponseHandlingException, httpx.HTTPError, ValueError) as error:
         logger.error("qdrant_request_failed", operation=operation, error=str(error))
-        raise VectorStoreError(f"Ошибка Qdrant при выполнении {operation}: {error}") from error
+        raise VectorStoreError(f"Qdrant failed during {operation}: {error}") from error
 
 
 def parse_payload(payload: dict[str, object] | None, version: str) -> _Payload:
     try:
         result = _Payload.model_validate(payload)
     except ValidationError as error:
-        raise IndexConsistencyError("В Qdrant повреждены текст или метаданные чанка.") from error
+        raise IndexConsistencyError("Chunk text or metadata in Qdrant is corrupted.") from error
     if result.version != version:
-        raise IndexConsistencyError("В коллекции Qdrant обнаружен чанк другой версии корпуса.")
+        raise IndexConsistencyError(
+            "The Qdrant collection contains a chunk from another corpus version."
+        )
     return result
 
 
@@ -70,7 +72,7 @@ class VectorStore:
 
     def collection_name(self, version: str) -> str:
         if not re.fullmatch(r"[0-9a-f]{32}", version):
-            raise ValueError("Некорректный идентификатор версии корпуса.")
+            raise ValueError("Invalid corpus version identifier.")
         return f"{self.config.collection_prefix}_{version}"
 
     def create_version(self, version: str, dimensions: int) -> None:
@@ -83,7 +85,7 @@ class VectorStore:
                 ),
             )
         if not created:
-            raise VectorStoreError("Qdrant не подтвердил создание коллекции.")
+            raise VectorStoreError("Qdrant did not confirm collection creation.")
 
     def has_version(self, version: str) -> bool:
         with qdrant_request("collection_exists"):
@@ -108,7 +110,7 @@ class VectorStore:
         bm25_config: BM25Config,
     ) -> None:
         if len(chunks) != len(vectors):
-            raise ValueError("Количество чанков не совпадает с количеством эмбеддингов.")
+            raise ValueError("The chunk count does not match the embedding count.")
         points = [
             models.PointStruct(
                 id=source_id,
@@ -126,7 +128,7 @@ class VectorStore:
         with qdrant_request("upsert"):
             result = self._client.upsert(collection_name=name, points=points, wait=True)
         if result.status != models.UpdateStatus.COMPLETED:
-            raise VectorStoreError("Qdrant не подтвердил завершение записи чанков.")
+            raise VectorStoreError("Qdrant did not confirm that all chunks were written.")
 
     def current_version(self) -> str:
         with qdrant_request("get_aliases"):
@@ -135,14 +137,16 @@ class VectorStore:
             if alias.alias_name == self.config.active_alias:
                 prefix = f"{self.config.collection_prefix}_"
                 if not alias.collection_name.startswith(prefix):
-                    raise IndexConsistencyError("Alias Qdrant указывает на постороннюю коллекцию.")
+                    raise IndexConsistencyError(
+                        "The Qdrant alias points to an unexpected collection."
+                    )
                 version = alias.collection_name[len(prefix) :]
                 if not re.fullmatch(r"[0-9a-f]{32}", version):
                     raise IndexConsistencyError(
-                        "Alias Qdrant содержит некорректную версию корпуса."
+                        "The Qdrant alias contains an invalid corpus version."
                     )
                 return version
-        raise IndexNotReadyError("Индекс ещё не построен. Сначала загрузите документы.")
+        raise IndexNotReadyError("The index is not ready. Upload documents first.")
 
     def publish_version(self, version: str) -> None:
         name = self.collection_name(version)
@@ -165,7 +169,7 @@ class VectorStore:
             # Delete and recreate the alias in one atomic operation.
             published = self._client.update_collection_aliases(change_aliases_operations=operations)
         if not published:
-            raise VectorStoreError("Qdrant не подтвердил переключение версии корпуса.")
+            raise VectorStoreError("Qdrant did not confirm the corpus version switch.")
 
     def read_corpus(self, version: str) -> tuple[CorpusInfo, dict[str, Chunk]]:
         name = self.collection_name(version)
@@ -173,7 +177,9 @@ class VectorStore:
             parameters = self._client.get_collection(name).config.params.vectors
             expected_count = self._client.count(name, exact=True).count
         if not isinstance(parameters, models.VectorParams):
-            raise IndexConsistencyError("В коллекции Qdrant ожидается один плотный вектор.")
+            raise IndexConsistencyError(
+                "The Qdrant collection must contain one dense vector per point."
+            )
         chunks: dict[str, Chunk] = {}
         first: _Payload | None = None
         offset: PointId | None = None
@@ -195,13 +201,13 @@ class VectorStore:
                     or payload.bm25_config != first.bm25_config
                 ):
                     raise IndexConsistencyError(
-                        "Чанки одной версии имеют разные настройки индекса."
+                        "Chunks in the same version have different index settings."
                     )
                 chunks[str(record.id)] = payload.chunk
             if offset is None:
                 break
         if first is None or len(chunks) != expected_count:
-            raise IndexConsistencyError("Коллекция Qdrant пуста или прочитана не полностью.")
+            raise IndexConsistencyError("The Qdrant collection is empty or was not fully read.")
         info = CorpusInfo(
             version, first.embedding_model, parameters.size, len(chunks), first.bm25_config
         )
@@ -234,6 +240,6 @@ class VectorStore:
         }
         if set(chunks) != set(source_ids):
             raise IndexConsistencyError(
-                "В Qdrant отсутствуют чанки, найденные в этой версии индекса."
+                "Qdrant is missing chunks referenced by this index version."
             )
         return chunks

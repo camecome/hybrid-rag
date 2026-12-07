@@ -84,7 +84,7 @@ def test_password_protected_pdf(tmp_path: Path) -> None:
     with pymupdf.open() as document:
         document.new_page().insert_text((72, 100), "Private content")
         document.save(path, encryption=PDF_ENCRYPT_AES_256, owner_pw="owner", user_pw="reader")
-    with pytest.raises(DocumentReadError, match="паролем"):
+    with pytest.raises(DocumentReadError, match="password-protected"):
         list(load_document(path))
 
 

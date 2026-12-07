@@ -124,7 +124,7 @@ def test_configuration_mismatch_stops_before_generation(
         return httpx.Response(200, json=model_details() | change)
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as http:
-        with pytest.raises(LLMConfigurationError, match="не согласованы"):
+        with pytest.raises(LLMConfigurationError, match="do not match"):
             QwenClient(context.config, http).generate(context.build("q", search_hits))
     assert paths == ["/api/show"]
 
@@ -279,12 +279,12 @@ def test_no_sources_and_oversized_prompt_never_call_http(
     search_hits: list[SearchHit],
     qwen_requests: list[httpx.Request],
 ) -> None:
-    with pytest.raises(ValueError, match="без источников"):
+    with pytest.raises(ValueError, match="without sources"):
         qwen.generate(context.build("q", []))
     prompt = context.build("q", search_hits)
-    with pytest.raises(ValueError, match="независимый вопрос"):
+    with pytest.raises(ValueError, match="independent question"):
         qwen.generate(replace(prompt, messages=prompt.messages + prompt.messages))
-    with pytest.raises(ValueError, match="превышает"):
+    with pytest.raises(ValueError, match="exceeds"):
         qwen.generate(replace(prompt, token_count=qwen.config.input_budget + 1))
     assert qwen_requests == []
 

@@ -122,9 +122,9 @@ def load_pdf(path: Path, config: PdfHeadingConfig | None = None) -> Iterator[Sec
     try:
         with pymupdf.open(str(path)) as document:
             if document.needs_pass:
-                raise DocumentReadError(f"PDF «{path.name}» защищён паролем.")
+                raise DocumentReadError(f"PDF {path.name} is password-protected.")
             if not document.is_pdf:
-                raise DocumentReadError(f"Файл «{path.name}» не является PDF.")
+                raise DocumentReadError(f"File {path.name} is not a PDF.")
             yield from build_sections(str(path), pdf_blocks(document, config))
     except (pymupdf.FileDataError, RuntimeError) as error:
-        raise DocumentReadError(f"Не удалось прочитать PDF «{path.name}»: {error}") from error
+        raise DocumentReadError(f"Could not read PDF {path.name}: {error}") from error

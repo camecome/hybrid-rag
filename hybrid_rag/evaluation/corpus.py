@@ -11,18 +11,11 @@ import fire
 from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field
 
+from hybrid_rag.ingest.python_html import PYTHON_VERSION, UTILITY_PAGES, clean_article
 from hybrid_rag.storage.files import validate_filename
 
 SECTIONS = {"tutorial", "library", "builtins", "reference", "howto", "faq", "using"}
 ARCHIVE_URL = "https://docs.python.org/3/archives/python-3.15-docs-html.zip"
-UTILITY_PAGES = {
-    "404.html",
-    "search.html",
-    "py-modindex.html",
-    "contents.html",
-    "improve-page.html",
-    "improve-page-nojs.html",
-}
 
 
 class CorpusDocument(BaseModel):
@@ -101,9 +94,9 @@ def extract_corpus(
             soup = BeautifulSoup(source.read(member), "html.parser")
             if soup.find("meta", attrs={"http-equiv": re.compile("refresh", re.I)}):
                 continue
-            article = soup.select_one('[role="main"]')
+            article = clean_article(soup)
             title = soup.title.get_text() if soup.title else ""
-            match = re.search(r"Python ([\d.]+) documentation", title)
+            match = PYTHON_VERSION.search(title)
             if article is None or match is None:
                 if all_sections:
                     continue
@@ -111,8 +104,6 @@ def extract_corpus(
             if version is not None and version != match[1]:
                 raise ValueError("The archive contains different Python versions.")
             version = match[1]
-            for element in article.select(".headerlink, .viewcode-link, script, style"):
-                element.decompose()
             if all_sections and not article.get_text(strip=True):
                 continue
             relative = PurePosixPath(*path.parts[1:])

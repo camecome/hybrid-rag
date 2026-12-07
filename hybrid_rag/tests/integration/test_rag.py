@@ -89,7 +89,7 @@ def test_invalid_and_missing_citations_are_visible_not_fabricated(
 def test_unknown_index_is_not_an_answer_refusal(
     rag: RagService, qwen_requests: list[httpx.Request]
 ) -> None:
-    with pytest.raises(IndexNotReadyError, match="загрузите"):
+    with pytest.raises(IndexNotReadyError, match="Upload documents"):
         rag.ask("numpy")
     assert qwen_requests == []
 
@@ -147,5 +147,5 @@ def test_output_limit_is_exposed(
 
 def test_different_context_and_client_settings_are_rejected(rag: RagService) -> None:
     rag.llm.config = replace(rag.llm.config, max_answer_tokens=1)
-    with pytest.raises(ValueError, match="одинаковые настройки"):
+    with pytest.raises(ValueError, match="same settings"):
         RagService(rag.retriever, rag.context, rag.llm)

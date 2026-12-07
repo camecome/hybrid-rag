@@ -110,7 +110,7 @@ def test_docx_bold_text_without_heading_style_is_body(tmp_path: Path) -> None:
 def test_empty_text_is_rejected(tmp_path: Path, suffix: str, content: str) -> None:
     path = tmp_path / f"empty{suffix}"
     path.write_text(content, encoding="utf-8")
-    with pytest.raises(EmptyDocumentError, match="не найден текст"):
+    with pytest.raises(EmptyDocumentError, match="No text found"):
         list(load_document(path))
 
 
@@ -123,7 +123,7 @@ def test_empty_docx_is_rejected(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("suffix", [".csv", ""])
 def test_unsupported_format(tmp_path: Path, suffix: str) -> None:
-    with pytest.raises(UnsupportedDocumentError, match="не поддержан"):
+    with pytest.raises(UnsupportedDocumentError, match="Unsupported"):
         list(load_document(tmp_path / f"data{suffix}"))
 
 

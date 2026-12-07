@@ -13,9 +13,7 @@ logger = structlog.get_logger(__name__)
 class RagService:
     def __init__(self, retriever: Retriever, context: ContextBuilder, llm: QwenClient) -> None:
         if context.config != llm.config:
-            raise ValueError(
-                "Сборка контекста и клиент Qwen должны использовать одинаковые настройки."
-            )
+            raise ValueError("The context builder and Qwen client must use the same settings.")
         self.retriever = retriever
         self.context = context
         self.llm = llm

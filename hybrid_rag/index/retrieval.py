@@ -30,9 +30,9 @@ class Retriever:
     ) -> SearchResult:
         query = query.strip()
         if not query:
-            raise ValueError("Вопрос не может быть пустым или состоять из пробелов.")
+            raise ValueError("The question must contain non-whitespace text.")
         if mode not in {"vector", "bm25", "hybrid"}:
-            raise ValueError("Выберите поиск vector, bm25 или hybrid.")
+            raise ValueError("Choose vector, bm25, or hybrid search.")
         started = perf_counter()
         store = self.versions.store
         # Resolve the alias once; all subsequent reads use the same collection.
@@ -43,7 +43,9 @@ class Retriever:
             info.embedding_model != self.embeddings.config.model
             or info.dimensions != self.embeddings.config.dimensions
         ):
-            raise IndexConsistencyError("Модель эмбеддингов не совпадает с моделью этого индекса.")
+            raise IndexConsistencyError(
+                "The embedding model does not match the model used by this index."
+            )
         vector_ranking: list[tuple[str, float]] = []
         lexical_ranking: list[tuple[str, float]] = []
         if mode in {"vector", "hybrid"}:

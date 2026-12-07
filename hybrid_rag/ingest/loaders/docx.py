@@ -17,7 +17,7 @@ def load_docx(path: Path) -> Iterator[Section]:
     try:
         yield from build_sections(str(path), docx_blocks(path))
     except (PackageNotFoundError, BadZipFile, XMLSyntaxError, KeyError, ValueError) as error:
-        raise DocumentReadError(f"Не удалось прочитать DOCX «{path.name}»: {error}") from error
+        raise DocumentReadError(f"Could not read DOCX {path.name}: {error}") from error
 
 
 def docx_blocks(path: Path) -> Iterator[TextBlock]:

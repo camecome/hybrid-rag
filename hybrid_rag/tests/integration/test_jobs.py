@@ -132,7 +132,8 @@ def test_worker_lock_prevents_second_process(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["../escape.txt", "a/b.md", "a\\b.pdf", "file.exe", "", "bad\n.txt"]
+    "name",
+    ["../escape.txt", "a/../b.md", "/a/b.md", "a//b.md", "a\\b.pdf", "file.exe", "", "bad\n.txt"],
 )
 def test_unsafe_upload_names(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError):

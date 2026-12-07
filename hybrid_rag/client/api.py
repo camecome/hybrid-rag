@@ -97,9 +97,15 @@ class ApiClient:
         )
         return self._send(request, TypeAdapter(IndexTask))
 
-    def index(self, paths: Sequence[Path]) -> IndexTask:
+    def index(self, paths: Sequence[Path], root: Path | None = None) -> IndexTask:
         with ExitStack() as stack:
-            files = [(path.name, stack.enter_context(path.open("rb"))) for path in paths]
+            files = [
+                (
+                    path.relative_to(root).as_posix() if root is not None else path.name,
+                    stack.enter_context(path.open("rb")),
+                )
+                for path in paths
+            ]
             return self.upload(files)
 
     def index_evaluation(self, archive: BinaryIO, options: EvaluationOptions) -> IndexTask:

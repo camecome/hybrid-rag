@@ -112,19 +112,19 @@ def test_invalid_chunk_config(max_tokens: int, overlap: int) -> None:
 
 def test_heading_that_cannot_fit_is_rejected(tokenizer: Tokenizer) -> None:
     section = Section("a", "word0", "one two three four five six")
-    with pytest.raises(ValueError, match="не помещается"):
+    with pytest.raises(ValueError, match="do not fit"):
         list(chunk_sections([section], tokenizer, ChunkingConfig(8, 0)))
 
 
 def test_prefix_only_budget_does_not_produce_whitespace_chunks(tokenizer: Tokenizer) -> None:
     chunks = chunk_sections([Section("a", "   word0")], tokenizer, ChunkingConfig(4, 0))
-    with pytest.raises(ValueError, match="не помещается"):
+    with pytest.raises(ValueError, match="do not fit"):
         next(chunks)
 
 
 def test_overlap_that_prevents_progress_is_rejected(tokenizer: Tokenizer) -> None:
     section = Section("a", "word0 word1 word2 word3", "heading")
-    with pytest.raises(ValueError, match="Перекрытие"):
+    with pytest.raises(ValueError, match="overlap"):
         list(chunk_sections([section], tokenizer, ChunkingConfig(7, 3)))
 
 

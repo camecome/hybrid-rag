@@ -41,6 +41,7 @@ from hybrid_rag.index.embeddings import EmbeddingClient
 from hybrid_rag.index.retrieval import Retriever
 from hybrid_rag.index.vector_store import VectorStore
 from hybrid_rag.index.versions import CorpusVersions
+from hybrid_rag.ingest.uploads import prepare_uploads
 from hybrid_rag.jobs.worker import worker_running
 from hybrid_rag.logging_config import configure_logging
 from hybrid_rag.models import RagAnswer, SearchResult
@@ -49,7 +50,7 @@ from hybrid_rag.rag.llm import QwenClient
 from hybrid_rag.rag.pipeline import RagService
 from hybrid_rag.settings import Settings
 from hybrid_rag.storage.database import Database
-from hybrid_rag.storage.files import save_upload, validate_filename
+from hybrid_rag.storage.files import save_upload, validate_document_name
 from hybrid_rag.storage.models import EvaluationOptions, IndexTask
 
 logger = structlog.get_logger(__name__)
@@ -181,20 +182,31 @@ def create_app(settings: Settings | None = None, rag: RagService | None = None) 
                 raise ValueError(f"Upload at most {settings.max_upload_files} files per task.")
             names = [upload.filename or "" for upload in files]
             for name in names:
-                validate_filename(name)
+                validate_document_name(name)
             if len(set(names)) != len(names):
-                raise ValueError("Filenames within one upload must be distinct.")
+                raise ValueError(
+                    "Document paths within one upload must be distinct. "
+                    "Use folder upload to preserve paths for files with the same name."
+                )
+            uploads = [(name, upload.file) for name, upload in zip(names, files, strict=True)]
             documents = [
                 save_upload(
                     settings.data_dir,
                     name,
-                    iter(partial(upload.file.read, 1024 * 1024), b""),
+                    iter(partial(stream.read, 1024 * 1024), b""),
                     settings.max_upload_bytes,
                 )
-                for name, upload in zip(names, files, strict=True)
+                for name, stream in prepare_uploads(uploads, settings.max_upload_bytes)
             ]
+            if not documents:
+                raise ValueError("No indexable documents remain after removing utility pages.")
             task = database.enqueue(documents)
-            logger.info("index_task_queued", task_id=task.id, file_count=len(files))
+            logger.info(
+                "index_task_queued",
+                task_id=task.id,
+                file_count=len(documents),
+                skipped_files=len(files) - len(documents),
+            )
             return task
         finally:
             for upload in files:

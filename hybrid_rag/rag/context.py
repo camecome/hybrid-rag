@@ -22,17 +22,19 @@ class ContextBuilder:
         if any(
             self.tokenizer.token_to_id(token) is None for token in ("<|im_start|>", "<|im_end|>")
         ):
-            raise ValueError("Токенизатор должен поддерживать специальные токены Qwen ChatML.")
+            raise ValueError("The tokenizer must support the Qwen ChatML special tokens.")
         if self._prepare("", ()).token_count >= self.config.input_budget:
-            raise ContextBudgetError("Окно слишком мало для инструкций. Увеличьте входной бюджет.")
+            raise ContextBudgetError(
+                "The instructions do not fit in the context window. Increase the input budget."
+            )
 
     def validate_query(self, query: str) -> str:
         query = query.strip()
         if not query:
-            raise ValueError("Вопрос не может быть пустым или состоять из пробелов.")
+            raise ValueError("The question must contain non-whitespace text.")
         if self._prepare(query, ()).token_count > self.config.input_budget:
             raise QueryTooLongError(
-                "Вопрос слишком длинный для окна Qwen. Пожалуйста, сократите его."
+                "The question is too long for the Qwen context window. Please shorten it."
             )
         return query
 
@@ -41,7 +43,7 @@ class ContextBuilder:
         sources: list[SourceExcerpt] = []
         for hit in hits:
             if not hit.chunk.text.strip():
-                raise ValueError("Источник не содержит текста.")
+                raise ValueError("The source contains no text.")
             source = SourceExcerpt(
                 len(sources) + 1,
                 hit.source_id,
@@ -90,7 +92,7 @@ class ContextBuilder:
                 high = middle - 1
         if best is None:
             raise ContextBudgetError(
-                "Не помещается даже короткий фрагмент источника. Сократите вопрос "
-                "или увеличьте входной бюджет Qwen."
+                "Even a short source excerpt does not fit. Shorten the question "
+                "or increase the Qwen input budget."
             )
         return best

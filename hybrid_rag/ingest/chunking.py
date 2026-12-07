@@ -33,8 +33,8 @@ def fitting_end(
             high = middle - 1
     if best == start or not section.text[start:best].strip():
         raise ValueError(
-            "В лимит чанка не помещается текст вместе с заголовком и префиксом E5. "
-            "Увеличьте размер чанка или сократите заголовок."
+            "The text, heading, and E5 prefix do not fit within the chunk limit. "
+            "Increase the chunk size or shorten the heading."
         )
     return best
 
@@ -78,8 +78,8 @@ def chunk_sections(
                 continue
             chunk_offsets = tokenizer.encode(text, add_special_tokens=False).offsets
             if len(chunk_offsets) <= config.overlap_tokens:
-                raise ValueError("Перекрытие не оставляет места для нового текста; уменьшите его.")
+                raise ValueError("The overlap leaves no room for new text; reduce it.")
             next_start = start + chunk_offsets[-config.overlap_tokens][0]
             if next_start <= start:
-                raise ValueError("Перекрытие не позволяет продвинуться по тексту; уменьшите его.")
+                raise ValueError("The overlap prevents progress through the text; reduce it.")
             start = next_start

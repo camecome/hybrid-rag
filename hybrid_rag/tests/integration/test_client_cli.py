@@ -5,11 +5,16 @@ from unittest.mock import patch
 
 import httpx
 import pytest
+from tokenizers import Tokenizer
 
 from hybrid_rag.cli.main import RagCLI, document_paths, main
 from hybrid_rag.client.api import ApiClient, ApiError
+from hybrid_rag.config import ChunkingConfig
 from hybrid_rag.index.indexing import Indexer
+from hybrid_rag.jobs.indexing import IndexJobs
 from hybrid_rag.models import Chunk
+from hybrid_rag.settings import Settings
+from hybrid_rag.storage.database import Database
 
 
 def test_cli_upload_and_shared_task_status(client: ApiClient, tmp_path: Path) -> None:
@@ -40,9 +45,39 @@ def test_cli_uploads_whole_folder_in_one_task(
     task = json.loads(RagCLI(client).index(str(docs)))
 
     assert task["status"] == "queued"
-    assert set(task["files"]) == {f"page-{index:04}.html" for index in range(count)}
+    assert set(task["files"]) == {f"{index % 3}/page-{index:04}.html" for index in range(count)}
     assert len(client.tasks()) == 1
     assert client.status(task["id"]).files == task["files"]
+
+
+def test_nested_names_survive_indexing_and_updates(
+    client: ApiClient, indexer: Indexer, tokenizer: Tokenizer, tmp_path: Path
+) -> None:
+    docs = tmp_path / "docs"
+    for name in ("library/index.html", "reference/index.html", "library__index.html"):
+        path = docs / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"<p>Text for {name}.</p>")
+    settings = Settings(data_dir=tmp_path / "state", chunking=ChunkingConfig(24, 3))
+    database = Database(settings.data_dir / "state.sqlite3")
+    jobs = IndexJobs(settings, database, indexer, tokenizer)
+    cli = RagCLI(client)
+    task = json.loads(cli.index(str(docs)))
+    jobs.run_once()
+    first = client.status(task["id"])
+    assert first.status == "succeeded" and first.corpus_version is not None
+    original = {doc.name: doc.sha256 for doc in database.documents(first.corpus_version)}
+    assert len(original) == 3
+    (docs / "library/index.html").write_text("<p>Updated library text.</p>")
+    task = json.loads(cli.index(str(docs)))
+    jobs.run_once()
+    updated = client.status(task["id"])
+    assert updated.status == "succeeded" and updated.corpus_version is not None
+    current = {doc.name: doc.sha256 for doc in database.documents(updated.corpus_version)}
+    assert current.keys() == original.keys()
+    assert current["library/index.html"] != original["library/index.html"]
+    assert current["reference/index.html"] == original["reference/index.html"]
+    assert current["library__index.html"] == original["library__index.html"]
 
 
 def test_python_docs_command_prepares_and_enqueues_one_task(
@@ -177,8 +212,7 @@ def test_folder_validation(tmp_path: Path) -> None:
     (tmp_path / "same.txt").write_text("one")
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub/same.txt").write_text("two")
-    with pytest.raises(ValueError, match="distinct"):
-        document_paths(str(tmp_path))
+    assert len(document_paths(str(tmp_path))) == 2
 
 
 def test_fire_command_dispatch(client: ApiClient, capsys: pytest.CaptureFixture[str]) -> None:
@@ -188,7 +222,7 @@ def test_fire_command_dispatch(client: ApiClient, capsys: pytest.CaptureFixture[
         patch("sys.argv", ["rag", "version"]),
     ):
         main()
-    assert "0.1.2" in capsys.readouterr().out
+    assert "0.1.3" in capsys.readouterr().out
 
 
 def test_client_owns_session_and_validates_url() -> None:

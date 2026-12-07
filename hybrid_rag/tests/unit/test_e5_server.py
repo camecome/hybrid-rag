@@ -92,7 +92,7 @@ def test_invalid_inputs_never_run_model(encoder: E5Encoder, texts: list[str]) ->
 def test_exact_token_limit_and_no_silent_truncation(encoder: E5Encoder) -> None:
     encoder.config = replace(encoder.config, max_tokens=5)
     encoder.encode(["query: small"])
-    with pytest.raises(EmbeddingInputError, match="5 токенов") as error:
+    with pytest.raises(EmbeddingInputError, match="5 E5 tokens") as error:
         encoder.encode(["query: small text"])
     assert error.value.code == "context_length_exceeded"
 
