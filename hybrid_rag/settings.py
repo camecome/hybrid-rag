@@ -13,7 +13,7 @@ class Settings:
     index: IndexConfig = field(default_factory=IndexConfig)
     qwen: QwenConfig = field(default_factory=QwenConfig)
     max_upload_bytes: int = 20 * 1024 * 1024
-    max_upload_files: int = 20
+    max_upload_files: int = 0  # Zero disables the file-count limit.
     max_evaluation_files: int = 1000
     max_evaluation_bytes: int = 100 * 1024 * 1024
     poll_seconds: float = 1.0
@@ -22,7 +22,6 @@ class Settings:
         if (
             min(
                 self.max_upload_bytes,
-                self.max_upload_files,
                 self.max_evaluation_files,
                 self.max_evaluation_bytes,
                 self.poll_seconds,
@@ -30,6 +29,8 @@ class Settings:
             <= 0
         ):
             raise ValueError("Upload limits and the worker polling interval must be positive.")
+        if self.max_upload_files < 0:
+            raise ValueError("The file-count limit cannot be negative; use 0 for no limit.")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -60,5 +61,5 @@ class Settings:
                 max_answer_tokens=int(os.getenv("QWEN_MAX_ANSWER_TOKENS", "512")),
             ),
             max_upload_bytes=int(os.getenv("RAG_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024))),
-            max_upload_files=int(os.getenv("RAG_MAX_UPLOAD_FILES", "20")),
+            max_upload_files=int(os.getenv("RAG_MAX_UPLOAD_FILES", "0")),
         )

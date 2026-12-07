@@ -26,6 +26,25 @@ def test_cli_upload_and_shared_task_status(client: ApiClient, tmp_path: Path) ->
         cli.status(wait=True)
 
 
+@pytest.mark.parametrize("count", [21, 1001])
+def test_cli_uploads_whole_folder_in_one_task(
+    client: ApiClient, tmp_path: Path, count: int
+) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for index in range(count):
+        folder = docs / str(index % 3)
+        folder.mkdir(exist_ok=True)
+        (folder / f"page-{index:04}.html").write_text("<p>Python documentation.</p>")
+
+    task = json.loads(RagCLI(client).index(str(docs)))
+
+    assert task["status"] == "queued"
+    assert set(task["files"]) == {f"page-{index:04}.html" for index in range(count)}
+    assert len(client.tasks()) == 1
+    assert client.status(task["id"]).files == task["files"]
+
+
 def test_cli_ask_includes_sources_and_version(
     client: ApiClient, indexer: Indexer, sample_chunks: list[Chunk]
 ) -> None:
@@ -118,7 +137,7 @@ def test_fire_command_dispatch(client: ApiClient, capsys: pytest.CaptureFixture[
         patch("sys.argv", ["rag", "version"]),
     ):
         main()
-    assert "0.1.0" in capsys.readouterr().out
+    assert "0.1.1" in capsys.readouterr().out
 
 
 def test_client_owns_session_and_validates_url() -> None:

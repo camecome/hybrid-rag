@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
 from functools import partial
@@ -167,11 +168,17 @@ def create_app(settings: Settings | None = None, rag: RagService | None = None) 
             raise HTTPException(503, "The indexing worker is not running.")
         return {"status": "ready"}
 
-    @app.post("/index", status_code=202, response_model=IndexTask)
+    @app.post(
+        "/index",
+        status_code=202,
+        response_model=IndexTask,
+        # FastAPI requires an integer here; avoid its default 1000-file cap.
+        form_limits={"max_files": sys.maxsize},
+    )
     def index_documents(files: Annotated[list[UploadFile], File()]) -> IndexTask:
         try:
-            if not 0 < len(files) <= settings.max_upload_files:
-                raise ValueError(f"Upload 1 to {settings.max_upload_files} files per task.")
+            if settings.max_upload_files and len(files) > settings.max_upload_files:
+                raise ValueError(f"Upload at most {settings.max_upload_files} files per task.")
             names = [upload.filename or "" for upload in files]
             for name in names:
                 validate_filename(name)

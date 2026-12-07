@@ -135,6 +135,22 @@ def test_upload_errors_create_no_job(
     assert api.get("/index/tasks").json() == []
 
 
+def test_upload_respects_explicit_file_count_limit(rag: RagService, tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path, max_upload_files=2)
+    files = [("files", (f"page-{index}.txt", b"Python documentation.")) for index in range(3)]
+    with TestClient(create_app(settings, rag)) as client:
+        response = client.post("/index", files=files)
+        assert response.status_code == 422
+        assert "at most 2 files" in response.json()["detail"]["message"]
+        assert client.get("/index/tasks").json() == []
+        assert client.post("/index", files=files[:2]).status_code == 202
+
+
+def test_missing_upload_files_create_no_job(api: TestClient) -> None:
+    assert api.post("/index").status_code == 422
+    assert api.get("/index/tasks").json() == []
+
+
 def test_text_extraction_failure_is_visible_in_task(
     api: TestClient, indexer: Indexer, tokenizer: Tokenizer, tmp_path: Path
 ) -> None:

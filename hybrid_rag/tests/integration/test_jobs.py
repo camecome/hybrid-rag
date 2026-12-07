@@ -157,7 +157,7 @@ def test_upload_hash_and_queue_validation(jobs: IndexJobs) -> None:
     with pytest.raises(KeyError):
         jobs.database.uploads("unknown")
     with pytest.raises(ValueError):
-        replace(jobs.settings, max_upload_files=0)
+        replace(jobs.settings, max_upload_files=-1)
 
 
 def test_settings_from_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -168,3 +168,15 @@ def test_settings_from_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     assert settings.index.active_alias == "demo_current"
     assert settings.index.bm25_cache_dir == tmp_path / "bm25"
     assert settings.index.qdrant_url == "http://qdrant:6333"
+
+
+def test_upload_file_count_is_unlimited_unless_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("RAG_MAX_UPLOAD_FILES", raising=False)
+    assert Settings.from_env().max_upload_files == 0
+    monkeypatch.setenv("RAG_MAX_UPLOAD_FILES", "50")
+    assert Settings.from_env().max_upload_files == 50
+    monkeypatch.setenv("RAG_MAX_UPLOAD_FILES", "0")
+    assert Settings.from_env().max_upload_files == 0
+    monkeypatch.setenv("RAG_MAX_UPLOAD_FILES", "-1")
+    with pytest.raises(ValueError, match="cannot be negative"):
+        Settings.from_env()
