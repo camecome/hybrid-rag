@@ -108,6 +108,7 @@ def test_qdrant_failure_keeps_task_pending_recovery(jobs: IndexJobs) -> None:
         with pytest.raises(VectorStoreError):
             jobs.run_once()
     assert jobs.database.get_task(task_id).status == "running"
+    assert jobs.database.get_task(task_id).error == "Offline"
     jobs.recover()
     assert jobs.database.get_task(task_id).status == "failed"
 

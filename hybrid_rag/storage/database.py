@@ -115,6 +115,16 @@ class Database:
                 [(version, item.name, item.sha256, item.path) for item in documents],
             )
 
+    def was_published(self, version: str) -> bool:
+        with self.connect() as connection:
+            return (
+                connection.execute(
+                    "SELECT 1 FROM tasks WHERE status='succeeded' AND corpus_version=? LIMIT 1",
+                    (version,),
+                ).fetchone()
+                is not None
+            )
+
     def succeed(self, task_id: str, version: str, chunk_count: int) -> None:
         with self.connect() as connection:
             connection.execute(
@@ -128,5 +138,12 @@ class Database:
             connection.execute(
                 "UPDATE tasks SET status='failed', error=?, updated_at=? "
                 "WHERE id=? AND status='running'",
+                (error, now(), task_id),
+            )
+
+    def record_error(self, task_id: str, error: str) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                "UPDATE tasks SET error=?, updated_at=? WHERE id=? AND status='running'",
                 (error, now(), task_id),
             )

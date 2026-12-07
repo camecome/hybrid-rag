@@ -128,7 +128,17 @@ def create_app(settings: Settings | None = None, rag: RagService | None = None) 
         return rag
 
     def check_version(version: str | None) -> None:
-        if version and not service().retriever.versions.store.has_version(version):
+        if version is None:
+            return
+        store = service().retriever.versions.store
+        if not database.was_published(version):
+            try:
+                active = store.current_version()
+            except IndexNotReadyError:
+                active = None
+            if active != version:
+                raise HTTPException(404, "Published corpus version not found.")
+        if not store.has_version(version):
             raise HTTPException(404, "Corpus version not found.")
 
     @app.get("/health")

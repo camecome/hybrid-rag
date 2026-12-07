@@ -44,7 +44,7 @@ class IndexJobs:
                 self.database.succeed(task.id, current, info.chunk_count)
                 logger.info("index_task_recovered", task_id=task.id, corpus_version=current)
             else:
-                self.database.fail(task.id, error)
+                self.database.fail(task.id, task.error or error)
                 logger.warning("index_task_interrupted", task_id=task.id, error=error)
 
     def chunks(self, documents: list[StoredDocument]) -> Iterator[Chunk]:
@@ -78,5 +78,6 @@ class IndexJobs:
         except Exception as error:
             # A task boundary records unexpected failures as well as document/service errors.
             logger.exception("index_task_failed", task_id=task.id)
+            self.database.record_error(task.id, str(error))
             self.recover(str(error))
         return True

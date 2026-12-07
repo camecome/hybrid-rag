@@ -4,6 +4,7 @@ import sys
 from datetime import UTC, datetime
 
 import structlog
+from huggingface_hub.utils import logging as hub_logging
 
 
 class JsonLogFormatter(logging.Formatter):
@@ -23,8 +24,10 @@ def configure_logging(level: int = logging.INFO) -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonLogFormatter())
     logging.basicConfig(level=level, handlers=[handler], force=True)
+    hub_logging.enable_propagation()
+    logging.getLogger("huggingface_hub").handlers.clear()
     # These libraries install their own text handlers at import time.
-    for name in ("huggingface_hub", "transformers", "uvicorn", "uvicorn.error"):
+    for name in ("transformers", "uvicorn", "uvicorn.error"):
         library_logger = logging.getLogger(name)
         library_logger.handlers.clear()
         library_logger.propagate = True

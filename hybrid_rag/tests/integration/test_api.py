@@ -66,27 +66,56 @@ def test_answer_search_and_old_source_version(
     indexer: Indexer,
     sample_chunks: list[Chunk],
     qwen_requests: list[httpx.Request],
+    tokenizer: Tokenizer,
+    tmp_path: Path,
 ) -> None:
-    old = indexer.index_chunks(sample_chunks)
+    response = api.post(
+        "/index",
+        files=[
+            ("files", (chunk.source, f"# {chunk.heading}\n{chunk.text}".encode()))
+            for chunk in sample_chunks
+        ],
+    )
+    settings = Settings(data_dir=tmp_path, chunking=ChunkingConfig(24, 3))
+    database = Database(tmp_path / "state.sqlite3")
+    IndexJobs(settings, database, indexer, tokenizer).run_once()
+    old_version = database.get_task(response.json()["id"]).corpus_version
     result = api.post("/search", json={"query": "numpy", "mode": "hybrid"})
     assert result.status_code == 200 and not qwen_requests
     hit = result.json()["hits"][0]
     answer = api.post("/ask", json={"query": "numpy"})
     assert answer.status_code == 200 and answer.json()["citations"]["numbers"] == [1]
     indexer.index_chunks([replace(sample_chunks[0], text="new version")])
-    source = api.get(f"/sources/{hit['source_id']}", params={"version": old.version})
+    source = api.get(f"/sources/{hit['source_id']}", params={"version": old_version})
     assert source.status_code == 200 and source.json()["chunk"]["source"] == "numpy.md"
     assert (
-        api.post("/search", json={"query": "numpy", "version": old.version}).json()[
+        api.post("/search", json={"query": "numpy", "version": old_version}).json()[
             "corpus_version"
         ]
-        == old.version
+        == old_version
     )
-    assert api.get(f"/sources/{uuid4()}", params={"version": old.version}).status_code == 404
+    assert api.get(f"/sources/{uuid4()}", params={"version": old_version}).status_code == 404
     assert (
         api.get(f"/sources/{hit['source_id']}", params={"version": uuid4().hex}).status_code == 404
     )
     assert api.get(f"/sources/{hit['source_id']}").status_code == 422
+
+
+def test_unpublished_collection_cannot_be_requested(
+    api: TestClient,
+    indexer: Indexer,
+    sample_chunks: list[Chunk],
+    embedding_requests: list[httpx.Request],
+) -> None:
+    with patch.object(indexer.versions, "publish"):
+        unpublished = indexer.index_chunks(sample_chunks)
+    embedding_requests.clear()
+    for path in ("/ask", "/search"):
+        assert (
+            api.post(path, json={"query": "numpy", "version": unpublished.version}).status_code
+            == 404
+        )
+    assert embedding_requests == []
 
 
 @pytest.mark.parametrize(
@@ -144,3 +173,19 @@ def test_unknown_task_and_invalid_requests(api: TestClient) -> None:
     assert api.post("/search", json={"query": "q", "version": "../escape"}).status_code == 422
     assert api.get("/index/tasks", params={"limit": 0}).status_code == 422
     assert api.get("/health").json() == {"status": "ok", "worker_running": False}
+
+
+@pytest.mark.parametrize("failure", [None, "e5", "worker"])
+def test_readiness_checks_services_and_worker(api: TestClient, failure: str | None) -> None:
+    http = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(503 if failure == "e5" else 200, json={"status": "ok"})
+        )
+    )
+    with (
+        patch("hybrid_rag.api.app.httpx.Client", return_value=http),
+        patch("hybrid_rag.api.app.worker_running", return_value=failure != "worker"),
+    ):
+        response = api.get("/ready")
+    assert response.status_code == (200 if failure is None else 503)
+    assert http.is_closed
