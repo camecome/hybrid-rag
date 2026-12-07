@@ -4,6 +4,7 @@ import re
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
+from typing import Literal
 from zipfile import ZipFile
 
 import fire
@@ -14,6 +15,14 @@ from hybrid_rag.storage.files import validate_filename
 
 SECTIONS = {"tutorial", "library", "builtins", "reference", "howto", "faq", "using"}
 ARCHIVE_URL = "https://docs.python.org/3/archives/python-3.15-docs-html.zip"
+UTILITY_PAGES = {
+    "404.html",
+    "search.html",
+    "py-modindex.html",
+    "contents.html",
+    "improve-page.html",
+    "improve-page-nojs.html",
+}
 
 
 class CorpusDocument(BaseModel):
@@ -32,6 +41,7 @@ class CorpusManifest(BaseModel):
     preprocessing: str
     license: str
     documents: list[CorpusDocument] = Field(min_length=1)
+    scope: Literal["evaluation", "all"] = "evaluation"
 
 
 def load_corpus(folder: Path) -> CorpusManifest:
@@ -54,6 +64,7 @@ def sha256(path: Path) -> str:
 def prepare_corpus(
     archive: str = "data/evaluation/python-docs-html.zip",
     output: str = "data/evaluation/corpus",
+    all_sections: bool = False,
 ) -> str:
     """Extract Python manuals, retaining article content without navigation."""
     target = Path(output)
@@ -62,20 +73,28 @@ def prepare_corpus(
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temporary:
         staging = Path(temporary) / "corpus"
-        count, version = extract_corpus(Path(archive), staging)
+        count, version = extract_corpus(Path(archive), staging, all_sections=all_sections)
         staging.rename(target)
     return f"Prepared {count} Python {version} pages in {target}"
 
 
-def extract_corpus(archive: Path, target: Path) -> tuple[int, str | None]:
+def extract_corpus(
+    archive: Path, target: Path, *, all_sections: bool = False
+) -> tuple[int, str | None]:
     documents: list[dict[str, str]] = []
     version: str | None = None
+    names: set[str] = set()
+    sections: set[str] = set()
     with ZipFile(archive) as source:
         for member in sorted(source.namelist()):
             path = PurePosixPath(member)
-            if len(path.parts) < 3 or path.parts[1] not in SECTIONS:
+            if len(path.parts) < 2 or path.suffix != ".html":
                 continue
-            if path.suffix != ".html" or path.name == "index.html":
+            if not all_sections and (
+                len(path.parts) < 3 or path.parts[1] not in SECTIONS or path.name == "index.html"
+            ):
+                continue
+            if all_sections and (path.name in UTILITY_PAGES or path.name.startswith("genindex")):
                 continue
             if any(part in {".", ".."} for part in path.parts) or "\\" in member:
                 raise ValueError("Invalid archive path.")
@@ -86,14 +105,23 @@ def extract_corpus(archive: Path, target: Path) -> tuple[int, str | None]:
             title = soup.title.get_text() if soup.title else ""
             match = re.search(r"Python ([\d.]+) documentation", title)
             if article is None or match is None:
+                if all_sections:
+                    continue
                 raise ValueError(f"Missing Python article or version: {member}")
             if version is not None and version != match[1]:
                 raise ValueError("The archive contains different Python versions.")
             version = match[1]
             for element in article.select(".headerlink, .viewcode-link, script, style"):
                 element.decompose()
+            if all_sections and not article.get_text(strip=True):
+                continue
             relative = PurePosixPath(*path.parts[1:])
             name = "__".join(relative.parts)
+            validate_filename(name)
+            if name in names:
+                raise ValueError(f"Duplicate prepared document name: {name}")
+            names.add(name)
+            sections.add(relative.parts[0] if len(relative.parts) > 1 else ".")
             folder = target / "documents"
             folder.mkdir(parents=True, exist_ok=True)
             cleaned = folder / name
@@ -113,8 +141,13 @@ def extract_corpus(archive: Path, target: Path) -> tuple[int, str | None]:
         "archive_url": ARCHIVE_URL,
         "archive_sha256": sha256(Path(archive)),
         "prepared_at": datetime.now(UTC).isoformat(),
-        "sections": sorted(SECTIONS),
-        "preprocessing": "main article only; remove permalinks; exclude index.html",
+        "sections": sorted(sections if all_sections else SECTIONS),
+        "scope": "all" if all_sections else "evaluation",
+        "preprocessing": (
+            "all sections; main article only; exclude utility pages, redirects and empty articles"
+            if all_sections
+            else "main article only; remove permalinks; exclude index.html"
+        ),
         "license": "https://docs.python.org/3/license.html",
         "documents": documents,
     }

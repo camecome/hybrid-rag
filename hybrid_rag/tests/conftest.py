@@ -1,6 +1,7 @@
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from zipfile import ZipFile
 
 import httpx
 import pymupdf
@@ -23,6 +24,36 @@ from hybrid_rag.rag.llm import QwenClient
 from hybrid_rag.rag.pipeline import RagService
 from hybrid_rag.rag.prompt import ollama_template, render_chatml
 from hybrid_rag.settings import Settings
+
+
+@pytest.fixture
+def python_docs_archive(tmp_path: Path) -> Path:
+    archive_path = tmp_path / "python-docs.zip"
+    article = (
+        "<title>Guide — Python 3.15.2 documentation</title><nav>Navigation</nav>"
+        '<main role="main"><h1>Python<a class="headerlink">¶</a></h1>'
+        "<p>Python documentation: café.</p><pre>x = 1</pre></main><footer>Footer</footer>"
+    )
+    with ZipFile(archive_path, "w") as archive:
+        for name in (
+            "tutorial/guide.html",
+            "c-api/guide.html",
+            "whatsnew/3.15.html",
+            "extending/guide.html",
+            "glossary.html",
+            "library/index.html",
+            "genindex-A.html",
+            "search.html",
+            "contents.html",
+        ):
+            archive.writestr("python-docs/" + name, article)
+        archive.writestr("python-docs/library/redirect.html", '<meta http-equiv="REFRESH">')
+        archive.writestr(
+            "python-docs/library/empty.html",
+            '<title>Python 3.15.2 documentation</title><main role="main"><script>x</script></main>',
+        )
+        archive.writestr("python-docs/_static/extra.html", "Not a documentation article.")
+    return archive_path
 
 
 @pytest.fixture

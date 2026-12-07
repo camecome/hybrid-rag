@@ -8,9 +8,11 @@ import structlog
 from hybrid_rag.client.api import ApiClient, ApiError
 from hybrid_rag.evaluation.runner import evaluate
 from hybrid_rag.index.retrieval import SearchMode
+from hybrid_rag.ingest.python_docs import prepare_python_docs
 from hybrid_rag.ingest.registry import LOADERS
 from hybrid_rag.logging_config import configure_logging
 from hybrid_rag.models import RagAnswer
+from hybrid_rag.settings import Settings
 
 logger = structlog.get_logger(__name__)
 
@@ -71,6 +73,25 @@ class RagCLI:
             task = self.client.wait(task.id, timeout)
         return task.model_dump_json(indent=2)
 
+    def index_python_docs(
+        self,
+        directory: str | None = None,
+        archive: str | None = None,
+        wait: bool = False,
+        timeout: float = 7200,
+    ) -> str:
+        """Download all Python documentation sections and enqueue one indexing task."""
+        folder = (
+            Path(directory).expanduser()
+            if directory is not None
+            else Settings.from_env().data_dir / "python-docs"
+        )
+        paths = prepare_python_docs(folder, Path(archive).expanduser() if archive else None)
+        task = self.client.index(paths)
+        if wait:
+            task = self.client.wait(task.id, timeout)
+        return task.model_dump_json(indent=2)
+
     def status(self, task_id: str | None = None, wait: bool = False, timeout: float = 900) -> str:
         """Show a task or list recent tasks shared by all interfaces."""
         if task_id is None:
@@ -109,6 +130,7 @@ def main() -> None:
             {
                 "version": cli.version,
                 "index": cli.index,
+                "index-python-docs": cli.index_python_docs,
                 "status": cli.status,
                 "ask": cli.ask,
                 "source": cli.source,

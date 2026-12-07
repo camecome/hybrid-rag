@@ -45,6 +45,57 @@ def test_cli_uploads_whole_folder_in_one_task(
     assert client.status(task["id"]).files == task["files"]
 
 
+def test_python_docs_command_prepares_and_enqueues_one_task(
+    client: ApiClient,
+    python_docs_archive: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RAG_DATA_DIR", str(tmp_path / "data"))
+    task = json.loads(RagCLI(client).index_python_docs(archive=str(python_docs_archive)))
+    assert task["status"] == "queued" and len(task["files"]) == 6
+    assert "c-api__guide.html" in task["files"] and "whatsnew__3.15.html" in task["files"]
+    assert len(client.tasks()) == 1
+    assert (tmp_path / "data/python-docs/corpus/manifest.json").exists()
+
+
+def test_python_docs_command_can_wait(
+    client: ApiClient, python_docs_archive: Path, tmp_path: Path
+) -> None:
+    with patch.object(
+        client, "wait", side_effect=lambda task_id, timeout: client.status(task_id)
+    ) as wait:
+        task = json.loads(
+            RagCLI(client).index_python_docs(
+                directory=str(tmp_path / "cache"),
+                archive=str(python_docs_archive),
+                wait=True,
+                timeout=30,
+            )
+        )
+    wait.assert_called_once_with(task["id"], 30)
+
+
+def test_fire_exposes_python_docs_command(
+    client: ApiClient, python_docs_archive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with (
+        patch("hybrid_rag.cli.main.ApiClient", return_value=client),
+        patch("hybrid_rag.cli.main.configure_logging"),
+        patch(
+            "sys.argv",
+            [
+                "rag",
+                "index-python-docs",
+                f"--archive={python_docs_archive}",
+                f"--directory={tmp_path / 'cache'}",
+            ],
+        ),
+    ):
+        main()
+    assert "c-api__guide.html" in capsys.readouterr().out
+
+
 def test_cli_ask_includes_sources_and_version(
     client: ApiClient, indexer: Indexer, sample_chunks: list[Chunk]
 ) -> None:
@@ -137,7 +188,7 @@ def test_fire_command_dispatch(client: ApiClient, capsys: pytest.CaptureFixture[
         patch("sys.argv", ["rag", "version"]),
     ):
         main()
-    assert "0.1.1" in capsys.readouterr().out
+    assert "0.1.2" in capsys.readouterr().out
 
 
 def test_client_owns_session_and_validates_url() -> None:
